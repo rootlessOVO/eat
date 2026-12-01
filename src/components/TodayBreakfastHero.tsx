@@ -1,30 +1,37 @@
 import React, { useState, useEffect } from 'react';
-import { Flame, Clock, CheckCircle2, Play, RotateCcw, Utensils, Sparkles } from 'lucide-react';
+import { Clock, CheckCircle2, Play, RotateCcw, Utensils, ShieldAlert } from 'lucide-react';
 import { Recipe, KitchenItem, evaluateRecipeReadiness } from '../data/kitchenPlanner';
+import { RECIPE_IMAGE_MAP } from '../utils/recipeImages';
 
 interface TodayBreakfastHeroProps {
-  breakfastRecipes: Recipe[];
+  featuredRecipes: Recipe[];
+  allRecipes: Recipe[];
   selectedRecipeId: string;
   onSelectRecipe: (id: string) => void;
   kitchenItems: KitchenItem[];
-  onQuickUnlockStaples: () => void;
+  onQuickUnlockRecipeItems: (itemIds: string[]) => void;
 }
 
 export const TodayBreakfastHero: React.FC<TodayBreakfastHeroProps> = ({
-  breakfastRecipes,
+  featuredRecipes,
+  allRecipes,
   selectedRecipeId,
   onSelectRecipe,
   kitchenItems,
-  onQuickUnlockStaples
+  onQuickUnlockRecipeItems
 }) => {
   const activeRecipe =
-    breakfastRecipes.find((r) => r.id === selectedRecipeId) || breakfastRecipes[0];
+    allRecipes.find((r) => r.id === selectedRecipeId) || featuredRecipes[0];
 
   const [completedSteps, setCompletedSteps] = useState<Record<string, boolean>>({});
   const [activeTimerStepId, setActiveTimerStepId] = useState<string | null>(null);
   const [secondsLeft, setSecondsLeft] = useState<number>(0);
   const [timerRunning, setTimerRunning] = useState<boolean>(false);
   const [imgError, setImgError] = useState<boolean>(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [activeRecipe.id]);
 
   useEffect(() => {
     if (!timerRunning) return;
@@ -72,42 +79,54 @@ export const TodayBreakfastHero: React.FC<TodayBreakfastHeroProps> = ({
     return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
   };
 
+  const tabShortLabel = (recipe: Recipe) => {
+    switch (recipe.id) {
+      case 'dish_muxu_pork_rice':
+        return '换新盖饭 · 京味木须肉';
+      case 'dish_ajisen_chahan':
+        return '控蛋炒饭 · 味千虾粉葱油';
+      case 'dish_steamed_beans_pork_noodles':
+        return '清爽蒸面 · 豆角五花肉';
+      case 'dish_henan_tomato_noodles':
+        return '无糖炝锅面 · 河南茄汁韭叶面';
+      default:
+        return recipe.title;
+    }
+  };
+
+  const imageSrc = RECIPE_IMAGE_MAP[activeRecipe.imageKey];
+
   return (
     <section
-      id="today-breakfast"
+      id="today-dinner"
       aria-labelledby="hero-heading"
       className="max-w-7xl mx-auto px-6 pt-8 pb-12 border-b border-stone-200"
     >
       {/* Editorial Kicker & Main Title */}
       <div className="max-w-4xl mb-8">
         <p className="text-xs font-medium text-amber-800 tracking-wide mb-2">
-          独居一人食 · 现有4件厨具 + 6味调料即刻开火方案
+          已读取 KITCHEN_MEMORY.md · 5件主力厨具 + 三大灵魂酱料 · 一人一菜不踩雷
         </p>
         <h1
           id="hero-heading"
           className="text-3xl sm:text-4xl lg:text-[42px] font-bold text-stone-900 tracking-tight leading-tight mb-4"
         >
-          一锅一炸锅，把一个人的三餐吃得热乎讲究
+          下班一人一菜，避开吃腻老搭配，把中式家常吃出锅气
         </h1>
         <p className="text-base text-stone-600 leading-relaxed max-w-3xl">
-          你现有的<strong>燃气灶 + 炒锅 + 空气炸锅 + 菜刀</strong>其实已经是黄金双线程配置：炒锅负责明火快炒与滚汤，空气炸锅充当“免看管第二灶眼”。而<strong>生抽 + 油醋汁 + 辣椒酱 + 胡椒粉 + 盐 + 橄榄油</strong>恰好能调出酱香、酸辣、黑椒三种地道中式味型。下面先以<strong>今天早餐</strong>为例带你10分钟开饭：
+          已严格载入你的红黑榜：<strong>零煎蛋/荷包蛋、零炸物、零酸口、番茄绝不加白糖、不推机器肉糜</strong>，并主动避开近期吃腻的普通五花肉烧土豆与辣椒炒肉。以下 4 道新一轮主推硬菜/鲜面，点选即刻进入跟做计时：
         </p>
       </div>
 
-      {/* Interactive Breakfast Mode Selector Tabs */}
+      {/* Interactive Tonight Solo Dish Selector Tabs */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div
           role="tablist"
-          aria-label="今日早餐方案选择"
+          aria-label="今晚一人一菜主推切换"
           className="flex flex-wrap items-center gap-1.5 p-1.5 bg-stone-200/80 rounded-xl"
         >
-          {breakfastRecipes.map((recipe, idx) => {
+          {featuredRecipes.map((recipe) => {
             const isSelected = recipe.id === activeRecipe.id;
-            const shortLabels = [
-              '方案A · 焦边荷包蛋酸辣汤面',
-              '方案B · 炸锅太阳蛋吐司+冲蛋汤',
-              '方案C · 零添置豉油滑蛋+脆烤粗粮'
-            ];
             return (
               <button
                 key={recipe.id}
@@ -123,7 +142,7 @@ export const TodayBreakfastHero: React.FC<TodayBreakfastHeroProps> = ({
                     : 'text-stone-700 hover:text-stone-900 hover:bg-stone-100'
                 }`}
               >
-                {shortLabels[idx] || recipe.title}
+                {tabShortLabel(recipe)}
               </button>
             );
           })}
@@ -131,11 +150,11 @@ export const TodayBreakfastHero: React.FC<TodayBreakfastHeroProps> = ({
 
         <div className="flex items-center gap-3 text-xs text-stone-600">
           <span>
-            准备 <strong className="tabular-nums text-stone-900">{activeRecipe.prepMinutes}</strong> 分钟
+            备菜 <strong className="tabular-nums text-stone-900">{activeRecipe.prepMinutes}</strong> 分钟
           </span>
           <span aria-hidden="true">·</span>
           <span>
-            烹饪 <strong className="tabular-nums text-stone-900">{activeRecipe.cookMinutes}</strong> 分钟
+            下锅 <strong className="tabular-nums text-stone-900">{activeRecipe.cookMinutes}</strong> 分钟
           </span>
           <span aria-hidden="true">·</span>
           <span>
@@ -150,14 +169,13 @@ export const TodayBreakfastHero: React.FC<TodayBreakfastHeroProps> = ({
 
       {/* Main 2-Column Split Workbench */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-        {/* Left 5 Cols: Visual Dish Card & Existing Condiment Formula */}
+        {/* Left 5 Cols: Visual Dish Card & Memory Formula */}
         <div className="lg:col-span-5 flex flex-col justify-between bg-white border border-stone-200 rounded-2xl overflow-hidden">
           <div className="relative h-64 sm:h-72 w-full bg-stone-100 overflow-hidden">
             {!imgError ? (
               <img
-                src={activeRecipe.imageUrl}
+                src={imageSrc}
                 alt={activeRecipe.title}
-                referrerPolicy="no-referrer"
                 onError={() => setImgError(true)}
                 className="w-full h-full object-cover"
               />
@@ -173,10 +191,10 @@ export const TodayBreakfastHero: React.FC<TodayBreakfastHeroProps> = ({
             </div>
           </div>
 
-          <div className="p-6 flex-1 flex flex-col justify-between space-y-5">
+          <div className="p-6 flex-1 flex flex-col justify-between space-y-4">
             <div>
-              <div className="text-xs font-semibold text-stone-500 mb-2">
-                今日早餐味型公式（完全使用你现有的6种调料）
+              <div className="text-xs font-semibold text-stone-500 mb-1.5">
+                克制精准味型公式
               </div>
               <p className="text-sm text-stone-800 font-medium bg-amber-50/70 border border-amber-200/80 rounded-xl p-3.5 leading-relaxed">
                 {activeRecipe.flavorFormula}
@@ -184,34 +202,46 @@ export const TodayBreakfastHero: React.FC<TodayBreakfastHeroProps> = ({
             </div>
 
             <div>
-              <div className="text-xs font-semibold text-stone-500 mb-2">
-                为什么这顿最适合你今天早上做？
+              <div className="text-xs font-semibold text-stone-500 mb-1.5">
+                三大酱料精准分工提示
               </div>
-              <p className="text-sm text-stone-600 leading-relaxed">
-                {activeRecipe.soloPortionNote}
+              <p className="text-xs text-stone-700 leading-relaxed">
+                {activeRecipe.sauceDivisionNote}
               </p>
             </div>
 
-            <div className="pt-4 border-t border-stone-100 flex items-center justify-between gap-4">
+            <div className="bg-stone-50 border border-stone-200 rounded-xl p-3.5">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900 mb-1">
+                <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                <span>本菜必守防翻车铁律</span>
+              </div>
+              <p className="text-xs text-stone-700 leading-relaxed">
+                {activeRecipe.antiFailRule}
+              </p>
+            </div>
+
+            <div className="pt-3 border-t border-stone-100 flex items-center justify-between gap-4">
               <div className="text-xs text-stone-600">
                 状态：
                 {readiness.isReadyNow ? (
                   <strong className="text-emerald-700 ml-1">
-                    现有厨具调料可直接开火
+                    现有厨具调料与生鲜齐全，可直接开火
                   </strong>
                 ) : (
                   <span className="text-amber-800 ml-1">
-                    需基础食材：{readiness.missingItems.map((i) => i.name).join('、')}
+                    待买生鲜：{readiness.missingItems.map((i) => i.name.split('（')[0]).join('、')}
                   </span>
                 )}
               </div>
               {!readiness.isReadyNow && (
                 <button
                   type="button"
-                  onClick={onQuickUnlockStaples}
+                  onClick={() =>
+                    onQuickUnlockRecipeItems(readiness.missingItems.map((i) => i.id))
+                  }
                   className="px-3 py-1.5 text-xs font-medium text-amber-900 bg-amber-100 hover:bg-amber-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
                 >
-                  标记已有鸡蛋/面条
+                  标记本菜食材已买
                 </button>
               )}
             </div>
@@ -224,19 +254,19 @@ export const TodayBreakfastHero: React.FC<TodayBreakfastHeroProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-4 pb-4 mb-5 border-b border-stone-200">
               <div>
                 <h3 className="text-lg font-bold text-stone-900">
-                  今日早餐实操流程（跟做打勾）
+                  今晚实操流程（跟做打勾 & 关键火候倒计时）
                 </h3>
                 <p className="text-xs text-stone-500 mt-0.5">
-                  点击步骤右侧计时器即可倒计时，完成后勾选步骤
+                  已融入 5–10 秒爆葱蒜、控蛋防湿、不勾重芡等实战复盘要点
                 </p>
               </div>
 
-              {/* Progress + Optional Active Timer Display */}
+              {/* Progress + Active Timer Display */}
               <div className="flex items-center gap-3">
                 <div className="text-xs text-stone-600">
                   完成进度{' '}
                   <strong
-                    data-testid="breakfast-progress-pct"
+                    data-testid="cooking-progress-pct"
                     className="tabular-nums text-stone-900 font-semibold"
                   >
                     {progressPercent}%
@@ -318,7 +348,7 @@ export const TodayBreakfastHero: React.FC<TodayBreakfastHeroProps> = ({
                             </span>
                             <span aria-hidden="true">·</span>
                             <span className="tabular-nums">
-                              约 {Math.ceil(step.durationSeconds / 60)} 分钟
+                              约 {Math.max(1, Math.ceil(step.durationSeconds / 60))} 分钟
                             </span>
                           </div>
 
@@ -334,7 +364,7 @@ export const TodayBreakfastHero: React.FC<TodayBreakfastHeroProps> = ({
                           </p>
                           {step.parallelTip && (
                             <p className="text-xs text-amber-800 mt-2">
-                              省时窍门：{step.parallelTip}
+                              顺手并行：{step.parallelTip}
                             </p>
                           )}
                         </div>
@@ -360,11 +390,11 @@ export const TodayBreakfastHero: React.FC<TodayBreakfastHeroProps> = ({
             </ol>
           </div>
 
-          {/* Bottom Callout for Olive Oil & Vinaigrette Trick */}
+          {/* Bottom Solo Note */}
           <div className="mt-6 pt-4 border-t border-stone-200 flex flex-wrap items-center justify-between gap-4 text-xs text-stone-600">
             <div>
-              <strong className="text-stone-900">现有调料隐藏技巧：</strong>
-              你的<strong>油醋汁</strong>含有果酸与香料，没有陈醋时放半勺进生抽汤底或拌面里，酸香复合度远超普通白醋！
+              <strong className="text-stone-900">一人一菜说明：</strong>
+              {activeRecipe.soloPortionNote}
             </div>
             {completedCount > 0 && (
               <button

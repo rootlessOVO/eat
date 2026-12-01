@@ -1,6 +1,12 @@
 export type ItemCategory = 'tool' | 'condiment' | 'staple' | 'fresh';
 export type PriorityTier = 'owned' | 'tier1_must' | 'tier2_upgrade' | 'tier3_pantry';
-export type MealSlot = 'breakfast' | 'lunch' | 'dinner';
+export type MealCategory =
+  | 'qiangguo_noodles'
+  | 'steamed_noodles'
+  | 'rice_bowl'
+  | 'fried_rice'
+  | 'tofu_porridge';
+export type RecipeImageKey = 'noodles' | 'stir_fry' | 'tofu_porridge' | 'kitchen';
 
 export interface KitchenItem {
   id: string;
@@ -16,7 +22,7 @@ export interface KitchenItem {
 
 export interface CookingStep {
   id: string;
-  phase: 'prep' | 'air_fryer' | 'wok' | 'plate';
+  phase: 'prep' | 'wok' | 'rice_cooker' | 'steam' | 'plate';
   deviceLabel: string;
   title: string;
   detail: string;
@@ -24,24 +30,24 @@ export interface CookingStep {
   parallelTip?: string;
 }
 
-export type StapleCategory = 'rice' | 'fried_rice' | 'noodles' | 'congee' | 'toast_other';
-
 export interface Recipe {
   id: string;
   title: string;
   subtitle: string;
-  slot: MealSlot;
-  stapleType?: StapleCategory;
-  isTodayBreakfastFeatured?: boolean;
+  category: MealCategory;
+  isFeaturedTonight?: boolean;
+  isFreshRotation?: boolean;
   prepMinutes: number;
   cookMinutes: number;
   calories: number;
   proteinGrams: number;
-  imageUrl: string;
+  imageKey: RecipeImageKey;
   coreEquipmentIds: string[];
   existingCondimentIds: string[];
   requiredAdditionIds: string[];
   flavorFormula: string;
+  sauceDivisionNote: string;
+  antiFailRule: string;
   soloPortionNote: string;
   steps: CookingStep[];
 }
@@ -50,14 +56,129 @@ export interface DayPlan {
   dayIndex: number;
   dayName: string;
   focusLabel: string;
-  breakfastId: string;
-  lunchId: string;
   dinnerId: string;
-  batchPrepNote: string;
+  prepChainNote: string;
+  ricePrepFlag: 'cook_two_portions' | 'use_chilled_rice' | 'noodle_or_porridge';
 }
 
+export interface SpecialtySauceGuide {
+  id: string;
+  name: string;
+  storage: string;
+  role: string;
+  ironRule: string;
+  bestFor: string;
+}
+
+export interface IronRule {
+  id: string;
+  number: string;
+  title: string;
+  lessonSource: string;
+  ruleDetail: string;
+}
+
+export const KITCHEN_PREFERENCES = {
+  scenario: '工作日晚上自己做饭，一顿只做一个硬菜或一碗面，省力不折腾',
+  likes: [
+    '鲜湿韭叶面炝锅面（河南无糖茄汁 / 白萝卜虾粉）',
+    '热米饭盖浇饭 & 干爽粒粒分明控蛋炒饭',
+    '清爽不油的机制鲜细圆面蒸面',
+    '外焦里嫩的虎皮煎老豆腐 & 简单纯粹黄小米粥',
+    '中式家常咸鲜、酱香、微辣，调料克制精准'
+  ],
+  taboos: [
+    '严禁煎蛋 / 荷包蛋（煮面改用云朵蛋花、蓬松大块炒蛋或不放蛋）',
+    '不推荐炸物 / 空气炸锅烤肉油炸口感（更严禁空气炸锅解冻生肉）',
+    '不喜欢酸口（拒绝酸菜、泡菜、重醋酸辣口）',
+    '不喜欢发甜与多余白糖（普罗旺斯番茄+番茄沙司严禁再加白糖）',
+    '不推机器绞肉糜（咬感远不如五花肉香）',
+    '避开已吃腻菜：普通五花肉烧土豆、五花肉炒辣椒，本轮优先换新搭配',
+    '拒绝传统重油酱色卤面，蒸面必须干爽清爽不油'
+  ]
+};
+
+export const THREE_SAUCES_GUIDE: SpecialtySauceGuide[] = [
+  {
+    id: 'sauce_family_nut_chili',
+    name: '家传干果香酥辣椒酱（2罐）',
+    storage: '塑料八角罐双层内盖：1罐冷藏现吃 / 1罐冷冻备存',
+    role: '出锅点睛增香 · 花生瓜子芝麻香酥微辣',
+    ironRule: '里面干果与辣椒已是熟的，绝不早下热锅猛炒（必黑苦）！务必在关火瞬间或装碗后舀入拌匀，用完立刻盖回透明内盖防潮锁脆。',
+    bestFor: '味千虾粉炒饭装盘拌香、虎皮煎老豆腐点蘸、清爽蒸面与小米粥佐餐'
+  },
+  {
+    id: 'sauce_duojiao',
+    name: '川娃子蒜蓉剁椒酱（240g）',
+    storage: '开封后冷藏保存',
+    role: '含水湿酱 · 耐煮耐爆香 · 红油蒜辣底味',
+    ironRule: '适合在汤面炝锅、煎老豆腐收汁或焖菜中提鲜辣底味；做干爽炒饭时少放或不放，避免带入多余水分影响粒粒分明。',
+    bestFor: '白萝卜五花肉炝锅面、葱烧剁椒虎皮老豆腐、口蘑娃娃菜微辣提底'
+  },
+  {
+    id: 'sauce_tomato_ketchup',
+    name: '盒马番茄沙司（320g 挤挤装）',
+    storage: '开封后冷藏保存',
+    role: '提色提浓 · 自带约25%甜度',
+    ironRule: '搭配普罗旺斯鲜番茄炒出沙时只需挤半勺~1勺提浓提色，严禁再额外加一粒白糖，否则必发甜腻口！',
+    bestFor: '河南无糖茄汁云朵蛋花炝锅韭叶面、郑州夜市蓬松炒蛋茄汁面'
+  }
+];
+
+export const IRON_RULES: IronRule[] = [
+  {
+    id: 'rule_fried_rice',
+    number: '01',
+    title: '炒饭控蛋与干爽铁律',
+    lessonSource: '复盘：3颗蛋炒不干、冷饭结块',
+    ruleDetail: '200g冷米饭最多用1.5–2颗蛋（绝不用3颗，蛋清含水88%会锁死锅温）；冷饭只拌1颗纯蛋黄+半小勺菜籽油（蛋清绝不进冷饭）；先热油将蛋炒至焦边起泡盛出；电饭煲煮好饭立刻挑松晾10分钟拌半小勺油敞口冷藏。'
+  },
+  {
+    id: 'rule_scallion_garlic',
+    number: '02',
+    title: '葱蒜 5–10 秒防糊锅铁律',
+    lessonSource: '复盘：热锅炒五花肉后糊葱蒜',
+    ruleDetail: '小香葱极细嫩，蒜去芯切绿豆大粗粒；60g少量五花肉直接倒足底油，别干等出油也别提前淋生抽；肉变色后下葱蒜只爆5–10秒，立刻倒干米饭或滚开水“物理降温灭火”。'
+  },
+  {
+    id: 'rule_thaw_meat',
+    number: '03',
+    title: '严禁空气炸锅解冻生肉',
+    lessonSource: '复盘：空气炸锅解冻变灰硬流油',
+    ruleDetail: '生冻五花肉绝对不能进空气炸锅解冻！正确手法：隔保鲜袋泡自来水或30°C微温水5–8分钟，泡至外软内微硬（半解冻）时最好切均匀薄片。'
+  },
+  {
+    id: 'rule_chili_hands',
+    number: '04',
+    title: '切辣椒防辣手 & 应急止痛',
+    lessonSource: '复盘：切小米椒/螺丝椒辣手',
+    ruleDetail: '切红小米椒等辣椒时左手务必套保鲜袋。若不慎辣手严禁热水冲！先干手抹半勺菜籽油揉搓40秒溶解辣椒素，再挤洗洁精干搓乳化，最后冲冷水。'
+  },
+  {
+    id: 'rule_tofu_pork',
+    number: '05',
+    title: '虎皮煎老豆腐不泡塌原则',
+    lessonSource: '复盘：大量肉+淀粉水久焖塌皮',
+    ruleDetail: '老豆腐的灵魂是金黄焦壳！不要拿大量五花肉加半碗淀粉水久焖；要么纯煎老豆腐，要么仅用40g五花肉（3–4片）煸脆引猪油干煎，少水收干绝不勾芡。'
+  },
+  {
+    id: 'rule_steamed_noodles',
+    number: '06',
+    title: '清爽不油机制蒸面原则',
+    lessonSource: '拒绝重油酱色卤面',
+    ruleDetail: '必须买扑粉机制鲜细圆面（绝不用宽湿韭叶面或干挂面）；仅用半小勺菜籽油抓抖蓬松，锅底架筷或垫扎孔硅油纸防冷凝水泡糊，水大开蒸8分钟（第4分钟挑散一次），配温开水泄开的蒜香生抽汁或少油菜汤轻焖2分钟。'
+  },
+  {
+    id: 'rule_shrimp_powder',
+    number: '07',
+    title: '虾皮空锅干焙 = 自制味千虾粉',
+    lessonSource: '调料克制却鲜味爆表秘诀',
+    ruleDetail: '抓1小把干虾皮，无油空锅最小火干焙30秒至金黄酥香，倒在案板上用菜刀面压成细碎虾粉，炒饭或白萝卜炝锅面放1勺瞬间鲜过味精，还不抢味。'
+  }
+];
+
 export const INITIAL_KITCHEN_ITEMS: KitchenItem[] = [
-  // Existing 4 Tools
+  // === 现有 5 件主力厨具（无微波炉）===
   {
     id: 'gas_stove',
     name: '燃气灶',
@@ -65,9 +186,9 @@ export const INITIAL_KITCHEN_ITEMS: KitchenItem[] = [
     priority: 'owned',
     owned: true,
     estimatedPrice: 0,
-    spec: '现有主力明火热源',
-    reason: '明火升温极快，是中式快炒、爆香、煮汤面与生滚粥的核心优势。',
-    usageTip: '配合炒锅可实现3分钟快手汤底、5分钟猛火小炒与12分钟生滚咸粥。'
+    spec: '主力明火热源',
+    reason: '猛火快炒五花肉、葱蒜5秒爆香、滚汤炝锅韭叶面与干爽炒饭的核心优势。',
+    usageTip: '炒饭收尾沿热锅边淋生抽激香，立刻关火保持干爽锅气。'
   },
   {
     id: 'wok',
@@ -76,20 +197,31 @@ export const INITIAL_KITCHEN_ITEMS: KitchenItem[] = [
     priority: 'owned',
     owned: true,
     estimatedPrice: 0,
-    spec: '现有主力锅具',
-    reason: '煎、炒、烹、炸、煮汤、下面条、熬粥甚至焖米饭，一锅全能。',
-    usageTip: '没买电饭煲前，炒锅加盖中小火15分钟即可焖一人份米饭，或用剩米饭8分钟煮出绵密咸粥。'
+    spec: '主力全能锅具',
+    reason: '干煎虎皮老豆腐、炝锅鲜湿面、架筷/硅油纸清爽蒸面、一锅熬纯小米粥全靠它。',
+    usageTip: '空锅最小火30秒干焙虾皮压碎即可自制鲜香虾粉。'
   },
   {
-    id: 'air_fryer',
-    name: '空气炸锅',
+    id: 'mini_rice_cooker',
+    name: '迷你电饭煲',
     category: 'tool',
     priority: 'owned',
     owned: true,
     estimatedPrice: 0,
-    spec: '现有免看管第二灶眼',
-    reason: '一人食神器！负责烤肉、烤脆豆腐、烤虎皮青椒、脆皮吐司，与炒锅并行省时一半。',
-    usageTip: '炒锅煮面/熬粥的同时，空气炸锅定时烤蛋白质配菜，10分钟双线出餐。'
+    spec: '主力焖饭机（可一次焖2人份）',
+    reason: '实现“今晚热米饭盖浇饭 + 明晚粒粒分明控蛋炒饭”的核心衔接神器。',
+    usageTip: '最后10分钟糊化焖饭阶段绝不提前断电；出锅立刻挑松晾10分钟拌半小勺菜籽油敞口冷藏。'
+  },
+  {
+    id: 'air_fryer',
+    name: '空气炸锅（仅辅助 · 严禁解冻生肉）',
+    category: 'tool',
+    priority: 'owned',
+    owned: true,
+    estimatedPrice: 0,
+    spec: '辅助设备（无微波炉）',
+    reason: '已明确不喜欢炸物口感，仅留作偶尔复热干粮，不作为主菜炸肉工具。',
+    usageTip: '铁律：严禁用来解冻生冻五花肉（会把外层吹灰硬、猪油流干），冻肉必须隔袋泡温水！'
   },
   {
     id: 'knife',
@@ -98,969 +230,832 @@ export const INITIAL_KITCHEN_ITEMS: KitchenItem[] = [
     priority: 'owned',
     owned: true,
     estimatedPrice: 0,
-    spec: '现有切配工具',
-    reason: '处理肉片、拍蒜、切菜段，一人食无需复杂刀工。',
-    usageTip: '建议优先切葱姜蒜与蔬菜，最后切生肉，少洗一次菜板。'
+    spec: '主力切配',
+    reason: '半解冻五花肉切片、蒜米切绿豆粗粒、刀面压碎干焙虾皮。',
+    usageTip: '切红小米椒时左手务必套保鲜袋防辣手。'
   },
 
-  // Existing 6 Condiments
+  // === 现有真实调料与三大灵魂酱料 ===
   {
-    id: 'olive_oil',
-    name: '橄榄油（现有少量）',
+    id: 'rapeseed_oil',
+    name: '益海嘉里四川风味一级压榨菜籽油',
     category: 'condiment',
     priority: 'owned',
     owned: true,
     estimatedPrice: 0,
-    spec: '余量较少 · 适合煎烤与煮粥滴香',
-    reason: '适合煎荷包蛋、空气炸锅喷淋表面、出锅前滴入咸粥增香防溢锅。',
-    usageTip: '中午买回菜籽油/花生油用于猛火爆炒，剩下的橄榄油专供空气炸锅和煮粥。'
+    spec: '主力炒菜油（另备少量橄榄油）',
+    reason: '自带川香锅气，烟点高，炒五花肉、煎老豆腐、干爽炒饭与拌冷饭防粘全靠它。',
+    usageTip: '冷米饭冷藏前滴半小勺拌匀，次日炒饭绝不结块。'
   },
   {
-    id: 'vinaigrette',
-    name: '油醋汁',
+    id: 'basic_seasonings',
+    name: '基础咸鲜组（生抽 + 薄盐蚝油 + 盐 + 白胡椒粉 + 玉米淀粉）',
     category: 'condiment',
     priority: 'owned',
     owned: true,
     estimatedPrice: 0,
-    spec: '现有复合酸香调味',
-    reason: '没有陈醋/香醋时的隐藏王牌！既能调酸辣拌面汁，又能做糖醋虎皮青椒和酸辣汤面底。',
-    usageTip: '油醋汁 + 生抽 + 薄盐蚝油 + 辣椒酱 = 绝妙中式酸辣拌面/盖饭汁。'
+    spec: '克制精准调味核心（另备存油醋汁）',
+    reason: '支撑纯正中式家常咸鲜、酱香微辣，不堆砌杂酱、不发甜、不偏酸。',
+    usageTip: '炒肉前段先不淋生抽防锅底发黑分不清糊没糊；勾芡只用极少水淀粉或不勾芡。'
   },
   {
-    id: 'salt',
-    name: '食盐',
+    id: 'dried_shrimp',
+    name: '干虾皮（自制味千虾粉原料）',
     category: 'condiment',
     priority: 'owned',
     owned: true,
     estimatedPrice: 0,
-    spec: '现有基础底味',
-    reason: '掌控咸鲜底味、煮面防粘、咸粥定味。',
-    usageTip: '已有生抽、薄盐蚝油和辣椒酱含盐，炒菜放盐需减半。'
+    spec: '干货天然增鲜神器',
+    reason: '空锅小火干焙30秒刀面压碎，做成日式味千风“虾粉”，炒饭炝锅面鲜香倍增。',
+    usageTip: '干焙时用最小火不断拨动，微黄飘香立刻倒出切勿焙焦。'
   },
   {
-    id: 'chili_sauce',
-    name: '辣椒酱',
+    id: 'aromatics_fresh',
+    name: '常备小料（免剥净蒜米 + 小香葱 + 红小米椒）',
     category: 'condiment',
     priority: 'owned',
     owned: true,
     estimatedPrice: 0,
-    spec: '现有灵魂提味酱',
-    reason: '中式一人食的下饭拌面核心，搭配白粥或荷包蛋也极度开胃。',
-    usageTip: '出锅前拌入盖浇饭或作为喝粥佐餐小菜。'
+    spec: '中式爆香基础三件套',
+    reason: '免剥净蒜米极省下班切配时间；小香葱点睛提鲜，红小米椒补清爽微辣。',
+    usageTip: '铁律：热锅炒完肉后葱蒜只爆5–10秒立刻倒饭或冲开水降温防糊！'
   },
   {
-    id: 'pepper',
-    name: '胡椒粉',
+    id: 'family_nut_chili',
+    name: '家传干果香酥辣椒酱（2罐：1冷藏 / 1冷冻）',
     category: 'condiment',
     priority: 'owned',
     owned: true,
     estimatedPrice: 0,
-    spec: '现有去腥暖胃香料',
-    reason: '晚间吃清汤面和生滚咸粥的灵魂！去腥、提鲜、驱寒暖胃。',
-    usageTip: '晚间肉片粥或豆腐汤面出锅前撒两抖胡椒粉，香气翻倍。'
+    spec: '干辣椒+花生+瓜子+白芝麻 · 双层内盖',
+    reason: '香酥不油腻的镇宅宝藏酱！拌炒饭、蘸煎豆腐、配小米粥一绝。',
+    usageTip: '严禁早下热锅猛炒！务必关火或装碗后舀入，挖完盖紧透明内盖防潮锁脆。'
   },
   {
-    id: 'light_soy',
-    name: '生抽',
+    id: 'duojiao_sauce',
+    name: '川娃子蒜蓉剁椒酱（240g 冷藏）',
     category: 'condiment',
     priority: 'owned',
     owned: true,
     estimatedPrice: 0,
-    spec: '现有中式提鲜核心',
-    reason: '中餐之魂！炝锅激发出酱香（锅边酱油），直接提供氨基酸鲜味。',
-    usageTip: '煎蛋或炒菜出锅前沿热锅边淋半勺生抽，瞬间产生餐厅级锅气。'
+    spec: '耐煮含水湿酱 · 红油蒜辣底味',
+    reason: '负责炝锅汤底、葱烧老豆腐、焖菜提鲜辣底味，与家传干果辣酱完美错峰。',
+    usageTip: '纯干爽炒饭少放或不放，避免带入多余水汽。'
+  },
+  {
+    id: 'hema_tomato_sauce',
+    name: '盒马番茄沙司（320g 挤挤装 · 冷藏）',
+    category: 'condiment',
+    priority: 'owned',
+    owned: true,
+    estimatedPrice: 0,
+    spec: '含糖约25% · 茄汁提色提浓',
+    reason: '配普罗旺斯鲜番茄炒出沙，只需半勺~1勺即成浓郁河南茄汁面汤底。',
+    usageTip: '绝对禁令：沙司与普罗旺斯番茄本身甜度足够，严禁再加任何白糖！'
   },
 
-  // Tier 1 Must-Buy Tools & Condiments (High ROI, Immediate Upgrade)
+  // === 本轮换新菜单 · 建议采购清单（避开土豆烧肉 & 辣椒炒肉）===
   {
-    id: 'spatula_chopsticks',
-    name: '锅铲 + 长竹筷 + 砧板',
-    category: 'tool',
+    id: 'buy_pork_belly',
+    name: '带皮鲜五花肉（拒买机器肉糜）',
+    category: 'fresh',
     priority: 'tier1_must',
     owned: false,
-    estimatedPrice: 35,
-    spec: '硅胶/木铲1把 + 35cm长筷 + 抗菌小菜板',
-    reason: '目前有刀和炒锅，必须配齐趁手锅铲与防烫长筷（下面条、搅粥、滑散炒蛋通用）。',
-    usageTip: '长竹筷在炒锅里滑散炒蛋、捞龙须面比铲子更灵活。'
+    estimatedPrice: 24,
+    spec: '约 400g（回家分装4小份：3份110g + 1份40g引油煎豆腐）',
+    reason: '比机器绞肉糜更有咬感油香，400g恰好支撑本周木须肉、豆角蒸面、蒜苗炒肉与干煎老豆腐引油。',
+    usageTip: '平铺压扁冷冻，吃前隔保鲜袋泡30°C微温水5–8分钟至半解冻最易切薄片！'
   },
   {
-    id: 'mini_rice_cooker',
-    name: '迷你电饭煲 (1.5L–2L) + 小袋大米 & 黄小米',
-    category: 'tool',
+    id: 'buy_fresh_noodles_duo',
+    name: '双款鲜面组合（盒马鲜韭叶面 + 扑粉机制鲜细圆面）',
+    category: 'staple',
     priority: 'tier1_must',
     owned: false,
-    estimatedPrice: 119,
-    spec: '带煮粥/预约功能 · 1-2人容量 + 大米/黄小米各1小袋',
-    reason: '完美匹配你「中午吃米饭、晚上吃炒饭或小米粥+炒菜」的习惯！中午焖2份饭（1份中午吃，1份冷藏留晚上做蛋炒饭）。',
-    usageTip: '没买电饭煲前，今天中午买小袋大米和黄小米，用炒锅加盖15分钟即可熬出金黄米油的小米粥。'
+    estimatedPrice: 12,
+    spec: '韭叶面 200g（炝锅面） + 扑粉鲜细圆面 200g（清爽蒸面）',
+    reason: '精准匹配两类最爱面食：韭叶面挂茄汁汤极爽滑，机制扑粉细圆面蒸出来干爽弹牙绝不粘坨。',
+    usageTip: '蒸面千万别买宽湿韭叶面，也别用干挂面！'
   },
   {
-    id: 'air_fryer_paper',
-    name: '空气炸锅硅油纸盘 (50片) + 喷油壶',
-    category: 'tool',
+    id: 'buy_provence_tomato_beans',
+    name: '普罗旺斯番茄 (2–3颗) + 新鲜四季豆/长豆角 (250g)',
+    category: 'fresh',
     priority: 'tier1_must',
     owned: false,
-    estimatedPrice: 19,
-    spec: '免洗纸盘 + 雾化控油壶',
-    reason: '一人做饭最怕洗锅！用纸盘烤脆豆腐、烤薄皮椒配小米粥不用刷炸篮。',
-    usageTip: '注意先放食材压住硅油纸再开机，避免空转卷入加热管。'
+    estimatedPrice: 16,
+    spec: '番茄做无糖茄汁炝锅面 · 豆角做清爽蒸面',
+    reason: '普罗旺斯番茄自然沙甜出汁极快；新鲜豆角是彻底告别“土豆烧肉/辣椒炒肉”的清爽新搭档。',
+    usageTip: '豆角切3cm斜段务必焖透断生，配五花肉极香且不油腻。'
   },
   {
-    id: 'stir_fry_oil_starch',
-    name: '中式耐高温炒菜油 + 玉米淀粉 + 蚝油',
-    category: 'condiment',
-    priority: 'tier1_must',
-    owned: false,
-    estimatedPrice: 38,
-    spec: '小瓶菜籽油/花生油(900ml) + 淀粉(已买) + 薄盐蚝油(已买)',
-    reason: '盒马已买齐玉米淀粉和薄盐蚝油！中午只需再补一瓶小包装菜籽油或花生油，猛火蛋炒饭和小炒青菜最出锅气。',
-    usageTip: '肉片/肉丁加生抽+蚝油+淀粉抓匀，炒饭或快炒都滑嫩不柴。'
-  },
-
-  // Tier 2 Upgrade Tools (Storage & Efficiency)
-  {
-    id: 'steamer_rack_containers',
-    name: '不锈钢折叠蒸架 + 4个分装保鲜盒',
-    category: 'tool',
+    id: 'buy_muxu_pack',
+    name: '木须肉换新组（干黑木耳1小袋 + 黄瓜1根 + 鸡蛋6–10枚）',
+    category: 'fresh',
     priority: 'tier2_upgrade',
     owned: false,
-    estimatedPrice: 32,
-    spec: '放入炒锅秒变蒸锅 + 炒饭冷饭/备菜分装盒',
-    reason: '中午多焖出来的1份米饭敞开晾凉装保鲜盒放冷藏，晚上拿出来粒粒干爽，做炒饭绝不粘锅！',
-    usageTip: '中午买回的肉切好按130g–150g一盒平铺冷冻，做饭时随取随炒。'
+    estimatedPrice: 15,
+    spec: '够做木须肉盖饭 + 2次控蛋炒饭 + 茄汁云朵蛋花面',
+    reason: '下班12分钟一锅出荤素蛋全齐的经典京味咸鲜盖浇饭，鸡蛋只做大块焦边炒蛋、云朵蛋花和蛋黄拌饭（绝不煎荷包蛋）。',
+    usageTip: '干木耳只需温水泡发1小撮（约10g），泡多易剩。'
   },
   {
-    id: 'aromatics_vinegar_sesame',
-    name: '葱姜蒜常备组 + 香油 + 陈醋',
-    category: 'condiment',
+    id: 'buy_fresh_rotation_veg',
+    name: '换新时蔬任选2样（蒜苗/香芹/蒜黄/白萝卜/口蘑/娃娃菜/豆腐皮）',
+    category: 'fresh',
     priority: 'tier2_upgrade',
     owned: false,
-    estimatedPrice: 25,
-    spec: '盒马葱姜蒜组合(已买300g) + 纯芝麻香油',
-    reason: '葱姜蒜已就位！大葱花是晚间蛋炒饭的灵魂，蒜末是小米粥配菜「蒜蓉蚝油油麦菜」的核心。',
-    usageTip: '大葱切葱花、生姜切丝分装冷冻，炒饭煮面随手抓一把直接下锅。'
+    estimatedPrice: 14,
+    spec: '每次只挑2样（每样约200–250g），绝不囤烂菜',
+    reason: '全面替换已吃腻的土豆和辣椒：蒜苗配豆腐皮、香芹配蒜黄、白萝卜丝配虾粉炝锅面、口蘑配娃娃菜鲜汁，顿顿有新意。',
+    usageTip: '蒜苗和香芹耐放4–5天，娃娃菜和口蘑前2–3天优先吃。'
   },
-
-  // Tier 3 Core Solo Ingredients (Must-Stock Fridge & Dry Goods)
   {
-    id: 'eggs_bread_noodles',
-    name: '鸡蛋(20枚) + 龙须挂面(2袋) + 鲜奶吐司 + 大米/黄小米',
+    id: 'buy_tofu_millet',
+    name: '老豆腐 (1盒380g) + 黄小米 (小袋400g)',
     category: 'staple',
     priority: 'tier3_pantry',
     owned: false,
-    estimatedPrice: 36,
-    spec: '盒马已买齐蛋/面/吐司 · 中午顺手补小袋大米与黄小米',
-    reason: '支撑你「早饭蛋面/吐司、午饭米饭/面条、晚饭炒饭/汤面/小米粥+炒菜」的完整主食矩阵。',
-    usageTip: '黄小米水开下锅中火煮15分钟即可熬出金黄米油，养胃又省事！'
-  },
-  {
-    id: 'tofu_chicken_greens',
-    name: '老豆腐(380g) + 油麦菜(500g) + 小白菜(300g) + 薄皮椒(300g) + 肉',
-    category: 'fresh',
-    priority: 'tier3_pantry',
-    owned: false,
-    estimatedPrice: 42,
-    spec: '盒马4大生鲜已就位 + 中午补450g鸡腿肉或猪肉',
-    reason: '小白菜和老豆腐适合晚间煮汤面/咸粥；薄皮椒和油麦菜适合午间猛火快炒配米饭或拌面。',
-    usageTip: '先吃小白菜和老豆腐（第1-2天），再吃油麦菜（第2-3天），最后吃薄皮椒（第3-5天）。'
+    estimatedPrice: 12,
+    spec: '半盒老豆腐配40g五花肉干煎 + 纯粹金黄黄小米粥',
+    reason: '周五晚间最治愈的轻负担收尾：外焦里嫩的虎皮煎老豆腐配纯粹米油小米粥，零勾芡不塌皮。',
+    usageTip: '吃剩的半盒老豆腐泡凉白开冷藏，次日即可再煎一盘。'
   }
 ];
 
 export const SOLO_RECIPES: Recipe[] = [
-  // === TODAY'S BREAKFAST EXAMPLES (3 Detailed Modes) ===
+  // ============================================================================
+  // 1. 鲜湿炝锅面系列（3款：无煎蛋、无白糖、鲜韭叶面）
+  // ============================================================================
   {
-    id: 'bf_today_1',
-    title: '方案A · 焦边酱香荷包蛋龙须面 + 小白菜酸辣汤底',
-    subtitle: '今日早餐首选 · 燃气灶+炒锅一锅到底 · 龙须面90秒即熟',
-    slot: 'breakfast',
-    stapleType: 'noodles',
-    isTodayBreakfastFeatured: true,
-    prepMinutes: 2,
-    cookMinutes: 6,
-    calories: 430,
-    proteinGrams: 18,
-    imageUrl: '/src/assets/images/breakfast_today_combo_1793918767558.jpg',
-    coreEquipmentIds: ['gas_stove', 'wok'],
-    existingCondimentIds: ['olive_oil', 'light_soy', 'chili_sauce', 'pepper', 'vinaigrette', 'salt'],
-    requiredAdditionIds: ['eggs_bread_noodles'],
-    flavorFormula: '碗底公式：1勺生抽 + 半勺薄盐蚝油 + 半勺油醋汁 + 半勺辣椒酱 + 胡椒粉 + 葱花',
-    soloPortionNote: '盒马鸡蛋龙须面极细，水开下锅同烫1小把小白菜，90秒即熟出锅，只洗1只碗！',
+    id: 'dish_henan_tomato_noodles',
+    title: '河南无糖茄汁云朵蛋花炝锅鲜韭叶面',
+    subtitle: '今晚主推 · 普罗旺斯番茄自然沙甜 · 严禁加白糖 · 嫩滑云朵蛋花（零煎蛋）',
+    category: 'qiangguo_noodles',
+    isFeaturedTonight: true,
+    isFreshRotation: false,
+    prepMinutes: 4,
+    cookMinutes: 9,
+    calories: 520,
+    proteinGrams: 19,
+    imageKey: 'noodles',
+    coreEquipmentIds: ['gas_stove', 'wok', 'knife'],
+    existingCondimentIds: ['rapeseed_oil', 'basic_seasonings', 'aromatics_fresh', 'hema_tomato_sauce'],
+    requiredAdditionIds: ['buy_fresh_noodles_duo', 'buy_provence_tomato_beans', 'buy_muxu_pack'],
+    flavorFormula: '精准咸鲜茄汁：普罗旺斯番茄2颗 + 盒马番茄沙司半勺（严禁加白糖！）+ 生抽1勺 + 盐半小勺 + 白胡椒粉两抖',
+    sauceDivisionNote: '盒马番茄沙司只挤半勺提色提浓；出锅若想加微辣香酥，关火盛碗后可舀半勺家传干果辣椒酱。',
+    antiFailRule: '【零糖+不煎蛋+防糊葱蒜】绝不放白糖、不煎荷包蛋！葱白与绿豆粗蒜粒只爆5–8秒立刻下番茄出汁降温。',
+    soloPortionNote: '180g盒马鲜韭叶面下进滚沸的沙甜茄汁汤里，挂汁能力吊打干挂面，关火淋入嫩滑云朵蛋花，一碗下班幸福感拉满。',
     steps: [
       {
-        id: 'bf1_s1',
+        id: 'htn_1',
         phase: 'prep',
-        deviceLabel: '面碗调底',
-        title: '调配“生抽蚝油油醋酸辣汤底”',
-        detail: '在大碗中放入：生抽1勺、刚买的薄盐蚝油半勺、油醋汁0.5勺（提酸香）、辣椒酱0.5勺、胡椒粉两抖、小葱花少许。',
-        durationSeconds: 60,
-        parallelTip: '调碗底前先给炒锅开小火预热。'
+        deviceLabel: '菜刀切配',
+        title: '普罗旺斯番茄切小丁，蒜切绿豆粗粒，打散1颗鸡蛋',
+        detail: '2颗普罗旺斯番茄去蒂切小丁（切小极易出沙）；2瓣免剥蒜去芯切绿豆大粗粒，切少许葱白与翠绿葱花分开；1颗鸡蛋加几滴温水打散备用（做云朵蛋花）。',
+        durationSeconds: 180
       },
       {
-        id: 'bf1_s2',
+        id: 'htn_2',
         phase: 'wok',
         deviceLabel: '燃气灶+炒锅',
-        title: '煎焦边溏心荷包蛋 & 锅边生抽冲开水',
-        detail: '炒锅倒入1小勺油，中火打入1-2颗富硒谷物蛋，煎至蛋白边缘金黄起焦泡；沿锅边淋半勺生抽激香，直接冲入450ml开水。',
-        durationSeconds: 180,
-        parallelTip: '用热油煎蛋再直接冲水，汤色瞬间浓郁奶白！'
+        title: '葱白粗蒜爆香5秒，下番茄丁炒出浓沙，加半勺番茄沙司（严禁放糖）',
+        detail: '炒锅下1勺四川菜籽油，中小火下葱白和粗蒜粒爆香5–8秒（切勿炒糊），立刻倒番茄丁+一小撮盐按压翻炒90秒出沙，挤入半勺盒马番茄沙司、1勺生抽炒匀提色。',
+        durationSeconds: 150,
+        parallelTip: '盐提前放进番茄里能瞬间杀出浓汁，完全不需要加白糖！'
       },
       {
-        id: 'bf1_s3',
+        id: 'htn_3',
         phase: 'wok',
         deviceLabel: '燃气灶+炒锅',
-        title: '下入龙须挂面与100g小白菜同煮90秒',
-        detail: '水大沸后下入1小把龙须挂面（约80g）和洗净的3棵小白菜，保持中大火煮90秒–120秒即可关火。',
-        durationSeconds: 110
+        title: '冲入550ml滚开水煮沸，下鲜韭叶面煮2分钟',
+        detail: '倒入550ml滚开水大火煮沸1分钟熬出红亮茄汁汤，抖散下入180g鲜湿韭叶面，中火煮约2分钟至八九分熟。',
+        durationSeconds: 180
       },
       {
-        id: 'bf1_s4',
+        id: 'htn_4',
         phase: 'plate',
-        deviceLabel: '冲汤出锅',
-        title: '滚烫原汤冲开碗底，捞面盖蛋开吃',
-        detail: '先舀2勺滚烫面汤冲入调料碗化开蚝油与胡椒粉，再捞入龙须面、小白菜和焦边荷包蛋。',
+        deviceLabel: '云朵蛋花出锅',
+        title: '转最小火绕圈淋入蛋液成云朵蛋花，撒白胡椒粉与小香葱',
+        detail: '转最小火让汤面保持微沸不翻滚，绕圈细流淋入蛋液，静置8秒定型成大片嫩滑云朵蛋花，撒白胡椒粉和小香葱盛出。',
+        durationSeconds: 60
+      }
+    ]
+  },
+  {
+    id: 'dish_henan_scrambled_egg_tomato_noodles',
+    title: '郑州夜市风·蓬松多孔炒蛋吸汁无糖茄汁韭叶面',
+    subtitle: '热油先炒出金黄多孔大块炒蛋，每一口鸡蛋都吸饱无糖沙甜番茄汤',
+    category: 'qiangguo_noodles',
+    isFeaturedTonight: false,
+    isFreshRotation: false,
+    prepMinutes: 4,
+    cookMinutes: 10,
+    calories: 560,
+    proteinGrams: 24,
+    imageKey: 'noodles',
+    coreEquipmentIds: ['gas_stove', 'wok', 'knife'],
+    existingCondimentIds: ['rapeseed_oil', 'basic_seasonings', 'aromatics_fresh', 'hema_tomato_sauce'],
+    requiredAdditionIds: ['buy_fresh_noodles_duo', 'buy_provence_tomato_beans', 'buy_muxu_pack'],
+    flavorFormula: '夜市浓汤底：热油蓬松大块炒蛋(2枚) + 普罗旺斯番茄2颗 + 盒马番茄沙司1勺（绝不加糖）+ 生抽1勺 + 盐',
+    sauceDivisionNote: '喜微辣可加半勺川娃子蒜蓉剁椒同炒番茄；或盛碗后撒少量生蒜末冲汤提香（郑州经典吃法）。',
+    antiFailRule: '【蓬松炒蛋代替煎蛋】油烧至微微冒青烟再下蛋液，5秒鼓起多孔大泡立刻盛出，煮汤时像海绵一样疯狂吸汁！',
+    soloPortionNote: '不想吃滑溜蛋花时，换这款“大块多孔炒蛋”版本，饱腹感和咀嚼香度直接翻倍。',
+    steps: [
+      {
+        id: 'hse_1',
+        phase: 'wok',
+        deviceLabel: '燃气灶+炒锅',
+        title: '热油快炒2颗打散鸡蛋成金黄多孔大块盛出',
+        detail: '锅中倒1.5勺菜籽油烧热至微微冒烟，倒入2颗打散的蛋液，待底部迅速鼓起焦香大泡后划成大块盛出备用。',
+        durationSeconds: 90
+      },
+      {
+        id: 'hse_2',
+        phase: 'wok',
+        deviceLabel: '燃气灶+炒锅',
+        title: '葱蒜5秒爆香，炒化普罗旺斯番茄+1勺番茄沙司（无糖）',
+        detail: '锅底留油，下葱白粗蒜爆香5秒，下番茄丁和少许盐炒出浓汁，挤入1勺盒马番茄沙司、1勺生抽翻炒出红油。',
+        durationSeconds: 150
+      },
+      {
+        id: 'hse_3',
+        phase: 'wok',
+        deviceLabel: '燃气灶+炒锅',
+        title: '倒开水回锅大块炒蛋同煮1分钟，下鲜韭叶面出锅',
+        detail: '冲入550ml开水，倒回大块炒蛋煮1分钟让蛋孔吸满浓汤，下入鲜韭叶面煮2分钟，出锅撒白胡椒粉和翠绿小香葱（碗底可放少许生蒜末一冲即香）。',
+        durationSeconds: 210
+      }
+    ]
+  },
+  {
+    id: 'dish_wuhua_radish_jiuyemian',
+    title: '白萝卜丝五花肉虾粉炝锅鲜韭叶面（换新招牌）',
+    subtitle: '换新冬日暖汤面 · 空锅焙碎自制味千虾粉 + 五花肉煸香 + 白萝卜清甜解腻',
+    category: 'qiangguo_noodles',
+    isFeaturedTonight: false,
+    isFreshRotation: true,
+    prepMinutes: 5,
+    cookMinutes: 10,
+    calories: 570,
+    proteinGrams: 24,
+    imageKey: 'noodles',
+    coreEquipmentIds: ['gas_stove', 'wok', 'knife'],
+    existingCondimentIds: ['rapeseed_oil', 'basic_seasonings', 'dried_shrimp', 'aromatics_fresh', 'duojiao_sauce'],
+    requiredAdditionIds: ['buy_pork_belly', 'buy_fresh_noodles_duo', 'buy_fresh_rotation_veg'],
+    flavorFormula: '鲜甜海陆汤底：五花肉80g + 自制干焙虾粉1勺 + 白萝卜丝180g + 生抽1勺 + 白胡椒粉足量（可选半勺蒜蓉剁椒）',
+    sauceDivisionNote: '想要清鲜原汤就不放辣；想要微辣红汤就在炝锅时加半勺川娃子蒜蓉剁椒同炒。',
+    antiFailRule: '【防糊葱蒜+自制虾粉】五花肉炒变色再下蒜葱只爆5秒立刻倒白萝卜丝和滚水；虾皮提前空锅小火焙30秒压碎。',
+    soloPortionNote: '彻底跳出土豆和辣椒，用白萝卜的清甜中和五花肉油香，配合自制虾粉，汤头鲜得连底都能喝干！',
+    steps: [
+      {
+        id: 'wrj_1',
+        phase: 'prep',
+        deviceLabel: '焙虾粉+切配',
+        title: '空锅30秒焙碎虾皮成虾粉，切半解冻五花肉薄片与白萝卜粗丝',
+        detail: '抓1小把干虾皮，无油炒锅最小火焙30秒至金黄飘香，倒案板用刀面压碎成虾粉；温水半解冻的五花肉80g切薄片，白萝卜切粗丝。',
+        durationSeconds: 180
+      },
+      {
+        id: 'wrj_2',
+        phase: 'wok',
+        deviceLabel: '燃气灶+炒锅',
+        title: '足底油煸炒五花肉微焦，5秒爆葱蒜下萝卜丝与虾粉冲滚水',
+        detail: '锅下1勺菜籽油炒香五花肉片至微黄（先不放生抽），下蒜粒葱白（及可选半勺剁椒）只爆5秒，立刻下白萝卜丝和自制虾粉翻炒20秒，冲入550ml滚开水！',
+        durationSeconds: 180
+      },
+      {
+        id: 'wrj_3',
+        phase: 'wok',
+        deviceLabel: '燃气灶+炒锅',
+        title: '中火煮3分钟出奶白鲜汤，下鲜韭叶面煮2分钟撒胡椒粉',
+        detail: '加1勺生抽、半小勺盐，中火滚煮3分钟把萝卜煮至半透明软甜，下入鲜韭叶面煮2分钟，撒足量白胡椒粉与小香葱出锅。',
+        durationSeconds: 300
+      }
+    ]
+  },
+
+  // ============================================================================
+  // 2. 清爽不油蒸面系列（2款：扑粉机制鲜细圆面、干爽不油腻）
+  // ============================================================================
+  {
+    id: 'dish_steamed_beans_pork_noodles',
+    title: '豆角五花肉清爽不油蒸鲜细面',
+    subtitle: '今晚主推 · 告别重油卤面 · 扑粉机制鲜细圆面干爽弹牙 · 豆角清香解腻',
+    category: 'steamed_noodles',
+    isFeaturedTonight: true,
+    isFreshRotation: true,
+    prepMinutes: 6,
+    cookMinutes: 14,
+    calories: 590,
+    proteinGrams: 25,
+    imageKey: 'stir_fry',
+    coreEquipmentIds: ['gas_stove', 'wok', 'knife'],
+    existingCondimentIds: ['rapeseed_oil', 'basic_seasonings', 'aromatics_fresh', 'family_nut_chili'],
+    requiredAdditionIds: ['buy_pork_belly', 'buy_fresh_noodles_duo', 'buy_provence_tomato_beans'],
+    flavorFormula: '清爽咸鲜蒸面汁：生抽1.5勺 + 薄盐蚝油半勺 + 白胡椒粉 + 蒜末半勺 + 温开水3勺泄开（零重油老抽）',
+    sauceDivisionNote: '绝对不要传统重油酱色老抽卤！盛盘后可按喜好舀半勺家传干果香酥辣椒酱干拌，满口花生芝麻焦香。',
+    antiFailRule: '【清爽蒸面铁律】只买扑粉机制鲜细圆面（绝不用宽湿韭叶面）；只用半小勺菜籽油抓抖；垫扎孔硅油纸水开蒸8分钟（第4分钟挑散一次）。',
+    soloPortionNote: '吃腻了汤面和重油卤面？这套“半勺油+8分钟分步蒸+少油菜汤轻焖2分钟”的清爽蒸面，根根分明不糊手！',
+    steps: [
+      {
+        id: 'sbp_1',
+        phase: 'steam',
+        deviceLabel: '炒锅清蒸面条',
+        title: '160g机制鲜细圆面加半小勺油抓抖蓬松，水大开蒸8分钟（第4分钟挑散）',
+        detail: '扑粉机制鲜细圆面淋半小勺四川菜籽油轻轻抓抖蓬松；炒锅架筷子或蒸架垫扎孔硅油纸（防冷凝水泡糊），水大开上锅蒸8分钟，第4分钟开盖用筷子挑散一次，蒸好取出摊松。',
+        durationSeconds: 480,
+        parallelTip: '蒸面这8分钟正好把半解冻的90g五花肉切薄片、180g豆角切斜段、免剥蒜切粗粒。'
+      },
+      {
+        id: 'sbp_2',
+        phase: 'wok',
+        deviceLabel: '燃气灶+炒锅',
+        title: '炒香五花肉与豆角，加水焖5分钟至豆角断生留小半碗清亮菜汤',
+        detail: '擦干炒锅下1勺菜籽油，煸炒五花肉片变色，下粗蒜粒爆5秒立刻倒豆角大火炒1分钟至翠绿，加1.5勺生抽、半勺薄盐蚝油、一小碗清水，加盖中火焖5分钟确保豆角完全熟透（留小半碗清爽菜汤）。',
+        durationSeconds: 360
+      },
+      {
+        id: 'sbp_3',
+        phase: 'plate',
+        deviceLabel: '2分钟轻焖收干',
+        title: '铺入蒸好的细圆面加盖轻焖2分钟，挑松拌匀装盘',
+        detail: '把蒸好的鲜细圆面蓬松铺在豆角肉片上，转小火加盖轻焖2分钟让面条吸干清爽肉菜汁，关火用筷子上下挑拌均匀，撒小香葱和剩余生蒜末；装盘后可舀半勺家传干果香酥辣椒酱。',
+        durationSeconds: 150
+      }
+    ]
+  },
+  {
+    id: 'dish_steamed_celery_garlic_noodles',
+    title: '香芹五花肉蒜香生抽清爽蒸细面',
+    subtitle: '香芹清脆爽口 + 温水泄开蒜香生抽汁 · 15分钟零油腻快手蒸面',
+    category: 'steamed_noodles',
+    isFeaturedTonight: false,
+    isFreshRotation: true,
+    prepMinutes: 5,
+    cookMinutes: 12,
+    calories: 550,
+    proteinGrams: 23,
+    imageKey: 'stir_fry',
+    coreEquipmentIds: ['gas_stove', 'wok', 'knife'],
+    existingCondimentIds: ['rapeseed_oil', 'basic_seasonings', 'aromatics_fresh', 'family_nut_chili'],
+    requiredAdditionIds: ['buy_pork_belly', 'buy_fresh_noodles_duo', 'buy_fresh_rotation_veg'],
+    flavorFormula: '蒜香清润汁：生抽1.5勺 + 薄盐蚝油半勺 + 温开水3勺泄开 + 现拍蒜末 + 白胡椒粉',
+    sauceDivisionNote: '用温开水把生抽蚝油泄开淋面，色泽清亮不死咸；关火盛盘配半勺家传干果香酥辣椒酱。',
+    antiFailRule: '【防塌防粘】香芹极易熟，只需大火快炒40秒保留清脆口感，面条单独蒸8分钟后再下锅快速拌匀。',
+    soloPortionNote: '香芹自带清香极度解腻，比传统卤面清爽十倍，下班吃完肠胃毫无负担。',
+    steps: [
+      {
+        id: 'scg_1',
+        phase: 'steam',
+        deviceLabel: '炒锅清蒸面条',
+        title: '机制鲜细圆面抓半小勺油，水开蒸8分钟（中途挑散一次）',
+        detail: '160g扑粉鲜细圆面拌半小勺菜籽油抓散，架筷垫扎孔硅油纸水开蒸8分钟，第4分钟挑散，取出抖松备用。',
+        durationSeconds: 480
+      },
+      {
+        id: 'scg_2',
+        phase: 'wok',
+        deviceLabel: '燃气灶+炒锅',
+        title: '煸香五花肉片，大火40秒快炒香芹段',
+        detail: '炒锅下1勺菜籽油炒五花肉80g至微黄，下粗蒜粒爆5秒，倒200g斜切香芹段大火翻炒40秒至翠绿断生。',
+        durationSeconds: 150
+      },
+      {
+        id: 'scg_3',
+        phase: 'plate',
+        deviceLabel: '淋汁抖拌',
+        title: '下蒸面淋入温水泄开的蒜香生抽汁，中火抖匀出锅',
+        detail: '倒入蒸好的细圆面，沿锅均匀淋入调好的蒜香生抽温水汁，中火用筷子快速挑拌40秒至汤汁收干爽利即可装盘，按喜好加半勺家传干果辣椒酱。',
+        durationSeconds: 90
+      }
+    ]
+  },
+
+  // ============================================================================
+  // 3. 换新盖浇饭 / 硬菜系列（4款：全部避开吃腻的土豆烧肉 & 辣椒炒肉！）
+  // ============================================================================
+  {
+    id: 'dish_muxu_pork_rice',
+    title: '老北京家常木须肉盖浇饭（换新首推）',
+    subtitle: '今晚主推 · 避开土豆辣椒 · 五花肉+大块焦边炒蛋+黑木耳+脆黄瓜一锅齐',
+    category: 'rice_bowl',
+    isFeaturedTonight: true,
+    isFreshRotation: true,
+    prepMinutes: 6,
+    cookMinutes: 8,
+    calories: 620,
+    proteinGrams: 31,
+    imageKey: 'stir_fry',
+    coreEquipmentIds: ['gas_stove', 'wok', 'mini_rice_cooker', 'knife'],
+    existingCondimentIds: ['rapeseed_oil', 'basic_seasonings', 'aromatics_fresh'],
+    requiredAdditionIds: ['buy_pork_belly', 'buy_muxu_pack'],
+    flavorFormula: '纯正京味咸鲜：生抽1.5勺 + 薄盐蚝油半勺 + 食盐少许 + 白胡椒粉（不放糖、不放醋、不勾重芡）',
+    sauceDivisionNote: '本菜主打鲜香原味，不放剁椒或酸口调料；爱吃微辣可在米饭边放半勺家传干果香酥辣椒酱佐餐。',
+    antiFailRule: '【一次焖2份饭+炒蛋蓬松】迷你电饭煲焖2份饭（留1份晾10分钟拌半小勺油敞口冷藏备明晚炒饭）；2颗蛋热油先炒出焦香大块盛出。',
+    soloPortionNote: '下班“一人一菜”的教科书级硬菜：肉、蛋、菌菇、鲜蔬一盘全有，咸鲜下饭且彻底换掉吃腻的老组合！',
+    steps: [
+      {
+        id: 'mxr_1',
+        phase: 'rice_cooker',
+        deviceLabel: '迷你电饭煲',
+        title: '提前焖2人份米饭（最后10分钟糊化阶段勿断电）',
+        detail: '迷你电饭煲焖2人份米饭；煮好后立刻挑松，盛1份配菜吃，另1份敞口晾10分钟滴半小勺菜籽油拌匀敞口冷藏，明晚直接做干爽味千虾粉炒饭！',
+        durationSeconds: 180,
+        parallelTip: '焖饭期间泡发1小撮干黑木耳（约10g）、半根黄瓜切菱形片、半解冻五花肉100g切薄片。'
+      },
+      {
+        id: 'mxr_2',
+        phase: 'wok',
+        deviceLabel: '燃气灶+炒锅',
+        title: '热油先把2颗鸡蛋炒成金黄焦边大块盛出',
+        detail: '炒锅下1勺菜籽油烧热，倒入打散的2颗鸡蛋，待底部起焦香大泡迅速划成大块盛出备用。',
+        durationSeconds: 90
+      },
+      {
+        id: 'mxr_3',
+        phase: 'wok',
+        deviceLabel: '燃气灶+炒锅',
+        title: '煸炒五花肉片，5秒爆葱蒜，猛火合炒木耳、黄瓜与大块鸡蛋',
+        detail: '锅补半勺油煸炒五花肉片至微卷变色，下葱白粗蒜爆香5秒，立刻倒入沥干的黑木耳和黄瓜片大火翻炒45秒；倒回炒蛋，沿锅边淋1.5勺生抽、半勺薄盐蚝油、少许盐和白胡椒粉，猛火翻匀20秒立刻盖在热米饭上！',
+        durationSeconds: 180
+      }
+    ]
+  },
+  {
+    id: 'dish_tofuskin_garlicbolt_pork_dual',
+    title: '蒜苗/京葱爆炒五花肉豆腐皮（盖饭/面码双吃）',
+    subtitle: '换新下饭硬菜 · 豆腐皮吸饱五花肉脂香 + 蒜苗清香扑鼻',
+    category: 'rice_bowl',
+    isFeaturedTonight: false,
+    isFreshRotation: true,
+    prepMinutes: 5,
+    cookMinutes: 8,
+    calories: 600,
+    proteinGrams: 32,
+    imageKey: 'stir_fry',
+    coreEquipmentIds: ['gas_stove', 'wok', 'mini_rice_cooker', 'knife'],
+    existingCondimentIds: ['rapeseed_oil', 'basic_seasonings', 'aromatics_fresh', 'duojiao_sauce'],
+    requiredAdditionIds: ['buy_pork_belly', 'buy_fresh_rotation_veg'],
+    flavorFormula: '农家酱香咸鲜：生抽1.5勺 + 薄盐蚝油半勺 + 川娃子蒜蓉剁椒半勺（微辣提香）+ 清水3勺焖香',
+    sauceDivisionNote: '川娃子蒜蓉剁椒耐爆香，配五花肉和豆腐皮极其入味；出锅不勾糊芡。',
+    antiFailRule: '【防糊葱蒜+分次下蒜苗】蒜苗白和蒜苗叶分开切！肉炒变色下蒜苗白爆8秒立刻下豆腐皮和3勺水焖1分钟，最后关火前15秒放翠绿蒜苗叶。',
+    soloPortionNote: '盖在热米饭上是顶配盖浇饭，换成煮熟的鲜韭叶面就是面馆级现炒码子面！',
+    steps: [
+      {
+        id: 'tgp_1',
+        phase: 'prep',
+        deviceLabel: '菜刀切配',
+        title: '五花肉切薄片，豆腐皮切宽条，蒜苗白与蒜苗叶分开放',
+        detail: '半解冻五花肉110g切薄片；豆腐皮（干豆腐）120g切宽条；蒜苗（或京葱）150g斜刀切段，葱白与绿叶分盘。',
+        durationSeconds: 180
+      },
+      {
+        id: 'tgp_2',
+        phase: 'wok',
+        deviceLabel: '燃气灶+炒锅',
+        title: '煸炒五花肉微焦，下蒜苗白与半勺剁椒爆香8秒',
+        detail: '炒锅下1勺菜籽油，煸炒五花肉片变色微焦，下蒜苗白与半勺川娃子蒜蓉剁椒快速炒香8秒。',
+        durationSeconds: 150
+      },
+      {
+        id: 'tgp_3',
+        phase: 'wok',
+        deviceLabel: '燃气灶+炒锅',
+        title: '下豆腐皮加生抽蚝油与3勺水焖90秒，撒蒜苗叶猛火出锅',
+        detail: '倒入豆腐皮条，淋1.5勺生抽、半勺薄盐蚝油和3勺清水，大火焖烧90秒让豆腐皮吸饱肉汁，最后下蒜苗叶翻炒15秒断生即成！',
+        durationSeconds: 150
+      }
+    ]
+  },
+  {
+    id: 'dish_celery_garlicyellow_pork_rice',
+    title: '香芹蒜黄猛火小炒五花肉盖饭',
+    subtitle: '换新双香脆炒 · 蒜黄嫩滑如玉 + 香芹清脆爽口 · 全程大火3分钟出锅',
+    category: 'rice_bowl',
+    isFeaturedTonight: false,
+    isFreshRotation: true,
+    prepMinutes: 5,
+    cookMinutes: 6,
+    calories: 580,
+    proteinGrams: 26,
+    imageKey: 'stir_fry',
+    coreEquipmentIds: ['gas_stove', 'wok', 'mini_rice_cooker', 'knife'],
+    existingCondimentIds: ['rapeseed_oil', 'basic_seasonings', 'aromatics_fresh', 'family_nut_chili'],
+    requiredAdditionIds: ['buy_pork_belly', 'buy_fresh_rotation_veg'],
+    flavorFormula: '精准清炒咸鲜：锅边生抽1.5勺 + 食盐1/3小勺 + 白胡椒粉 + 关火拌半勺家传干果香酥辣椒酱',
+    sauceDivisionNote: '全程清亮干爽快炒，绝不乱加粘稠酱汁；装碗盖饭后舀半勺家传干果辣椒酱提香酥。',
+    antiFailRule: '【蒜黄防出水软烂】先炒香芹断生，蒜黄必须在最后20秒下锅大火兜炒5下立刻关火，保持金黄挺括不出汤！',
+    soloPortionNote: '蒜黄是换季时最惊艳的嫩菜，跟五花肉脂香天作之合，零辣椒负担也能香到舔盘。',
+    steps: [
+      {
+        id: 'cgp_1',
+        phase: 'prep',
+        deviceLabel: '菜刀切配',
+        title: '五花肉切薄片，香芹切3cm段，蒜黄洗净彻底沥干切段',
+        detail: '五花肉110g切薄片；香芹120g去老筋切段；蒜黄120g洗净甩干水分切4cm段。',
+        durationSeconds: 180
+      },
+      {
+        id: 'cgp_2',
+        phase: 'wok',
+        deviceLabel: '燃气灶+炒锅',
+        title: '煸香五花肉片，下香芹大火爆炒40秒',
+        detail: '锅下1勺菜籽油炒五花肉至边缘微焦，下香芹段大火快炒40秒至翠绿断生，沿锅边淋1.5勺生抽和少许盐。',
+        durationSeconds: 150
+      },
+      {
+        id: 'cgp_3',
+        phase: 'plate',
+        deviceLabel: '20秒猛火下蒜黄',
+        title: '下蒜黄猛火翻炒20秒立刻关火出锅，盖饭拌家传干果辣酱',
+        detail: '倒入沥干的蒜黄，撒少许白胡椒粉，猛火快速兜炒20秒立刻关火盖在热米饭上，吃前拌入半勺家传干果香酥辣椒酱！',
         durationSeconds: 45
       }
     ]
   },
   {
-    id: 'bf_today_2',
-    title: '方案B · 空气炸锅脆边太阳蛋鲜奶吐司 + 胡椒生抽冲蛋汤',
-    subtitle: '盒马鲜奶吐司专属 · 空气炸锅+炒锅双线并行 · 8分钟无油烟',
-    slot: 'breakfast',
-    stapleType: 'toast_other',
-    isTodayBreakfastFeatured: true,
-    prepMinutes: 2,
-    cookMinutes: 6,
-    calories: 395,
-    proteinGrams: 19,
-    imageUrl: '/src/assets/images/breakfast_today_combo_1793918767558.jpg',
-    coreEquipmentIds: ['air_fryer', 'gas_stove', 'wok'],
-    existingCondimentIds: ['olive_oil', 'light_soy', 'pepper', 'chili_sauce', 'salt'],
-    requiredAdditionIds: ['eggs_bread_noodles'],
-    flavorFormula: '干湿搭配：空气炸锅烤盒马鲜奶吐司太阳蛋 + 炒锅2分钟滚水冲胡椒葱花蛋汤',
-    soloPortionNote: '发挥你有“空气炸锅+燃气炒锅”的双线程优势，鲜奶吐司外酥里软，零油烟！',
-    steps: [
-      {
-        id: 'bf2_s1',
-        phase: 'air_fryer',
-        deviceLabel: '空气炸锅',
-        title: '鲜奶吐司压窝打蛋，180°C烤6分钟',
-        detail: '取1片盒马鲜奶吐司，用勺背在中央压出一个小坑，打入1颗鸡蛋，撒一点点盐和胡椒粉，推入空气炸锅180°C定时6分钟。',
-        durationSeconds: 360,
-        parallelTip: '炸锅工作期间完全不用看管，立刻转身去洗漱或烧水。'
-      },
-      {
-        id: 'bf2_s2',
-        phase: 'wok',
-        deviceLabel: '燃气灶+炒锅',
-        title: '炒锅烧水30秒冲出“胡椒生抽暖胃蛋花汤”',
-        detail: '最后2分钟：碗里打散1颗蛋，炒锅烧开一小碗水（约250ml），关火转圈淋入蛋液成漂亮蛋花，碗底放1勺生抽、葱花、胡椒粉、2滴橄榄油，冲入即成。',
-        durationSeconds: 120
-      },
-      {
-        id: 'bf2_s3',
-        phase: 'plate',
-        deviceLabel: '装盘点睛',
-        title: '取出脆吐司太阳蛋，抹少许辣椒酱开动',
-        detail: '空气炸锅取出外脆里嫩的太阳蛋吐司，表面点缀1小撮辣椒酱提味，配热乎蛋花汤。',
-        durationSeconds: 30
-      }
-    ]
-  },
-  {
-    id: 'bf_today_3',
-    title: '方案C · 零采购极简版：锅边酱油葱花滑嫩蛋 + 烤吐司条',
-    subtitle: '5分钟闪电早餐 · 玉米淀粉水让炒蛋如云朵般滑嫩',
-    slot: 'breakfast',
-    stapleType: 'toast_other',
-    isTodayBreakfastFeatured: true,
-    prepMinutes: 2,
-    cookMinutes: 5,
-    calories: 350,
-    proteinGrams: 16,
-    imageUrl: '/src/assets/images/kitchen_essentials_flatlay_1793918770150.jpg',
-    coreEquipmentIds: ['gas_stove', 'wok', 'air_fryer', 'knife'],
-    existingCondimentIds: ['olive_oil', 'light_soy', 'pepper', 'chili_sauce', 'vinaigrette'],
-    requiredAdditionIds: [],
-    flavorFormula: '生抽+薄盐蚝油+油醋汁混合淋在葱花滑蛋上，鲜甜滑嫩',
-    soloPortionNote: '蛋液里加半小勺刚买的玉米淀粉水，炒出来的鸡蛋嫩如布丁！',
-    steps: [
-      {
-        id: 'bf3_s1',
-        phase: 'prep',
-        deviceLabel: '切配与调汁',
-        title: '双蛋加半勺水淀粉打散，切少许葱花',
-        detail: '2颗谷物蛋加1小勺清水+半小勺玉米淀粉+少许盐和胡椒粉打散；小碟混合1勺生抽 + 半勺油醋汁。',
-        durationSeconds: 90
-      },
-      {
-        id: 'bf3_s2',
-        phase: 'air_fryer',
-        deviceLabel: '空气炸锅',
-        title: '鲜奶吐司切条180°C脆烤4分钟（同步进行）',
-        detail: '1片吐司切3条放进空气炸锅180°C烘烤4分钟至金黄酥脆。',
-        durationSeconds: 240
-      },
-      {
-        id: 'bf3_s3',
-        phase: 'wok',
-        deviceLabel: '燃气灶+炒锅',
-        title: '低温滑炒云朵嫩蛋，淋汁出锅',
-        detail: '炒锅中小火润油，倒入葱花蛋液，用筷子从四周向中心推褶皱，8分熟立刻关火余温熟成，淋上豉油汁配脆吐司条。',
-        durationSeconds: 90
-      }
-    ]
-  },
-
-  // ============================================================================
-  // === LUNCH RECIPES (中午：3款米饭盖饭 + 3款劲道面条) ===
-  // ============================================================================
-  {
-    id: 'lunch_wok_chicken',
-    title: '【米饭】葱爆薄皮椒蚝油滑鸡腿盖饭',
-    subtitle: '午间米饭头牌 · 玉米淀粉锁水滑嫩 · 薄皮椒焦香裹满浓汁拌饭',
-    slot: 'lunch',
-    stapleType: 'rice',
-    prepMinutes: 5,
-    cookMinutes: 10,
-    calories: 610,
-    proteinGrams: 38,
-    imageUrl: '/src/assets/images/wok_stir_fry_lunch_1793918768775.jpg',
-    coreEquipmentIds: ['gas_stove', 'wok', 'knife'],
-    existingCondimentIds: ['olive_oil', 'light_soy', 'chili_sauce', 'pepper', 'vinaigrette'],
-    requiredAdditionIds: ['tofu_chicken_greens'],
-    flavorFormula: '浓香盖饭汁：生抽1.5勺 + 薄盐蚝油1勺 + 辣椒酱半勺 + 玉米淀粉半勺 + 清水3勺',
-    soloPortionNote: '中午焖一锅米饭（吃一半留一半晚上煮粥），鸡腿肉用刚买的玉米淀粉抓浆，大火爆炒薄皮椒，汤汁拌饭一绝！',
-    steps: [
-      {
-        id: 'l1_s1',
-        phase: 'prep',
-        deviceLabel: '菜刀切配',
-        title: '鸡腿肉切块加淀粉蚝油抓浆，薄皮椒与大葱切块',
-        detail: '去骨鸡腿肉150g切块，加半勺生抽、半勺薄盐蚝油、胡椒粉、1小勺玉米淀粉抓匀锁水；薄皮椒3根滚刀切块，大葱切段，拍2瓣蒜。',
-        durationSeconds: 180
-      },
-      {
-        id: 'l1_s2',
-        phase: 'wok',
-        deviceLabel: '燃气灶+炒锅',
-        title: '热锅滑炒鸡腿肉至金黄，下葱蒜薄皮椒猛火爆香',
-        detail: '炒锅下1勺新买的炒菜油，先下鸡腿块中大火煎炒3分钟至表皮焦黄；倒入葱段、蒜片和薄皮椒块大火翻炒90秒出虎皮香。',
-        durationSeconds: 240
-      },
-      {
-        id: 'l1_s3',
-        phase: 'wok',
-        deviceLabel: '燃气灶+炒锅',
-        title: '淋入蚝油生抽水淀粉，大火收浓汁盖在热米饭上',
-        detail: '倒入调好的碗汁（生抽1勺+蚝油1勺+辣椒酱半勺+半勺淀粉+3勺水），大火翻炒20秒至浓亮挂汁，直接浇在热腾腾的米饭上！',
-        durationSeconds: 90
-      }
-    ]
-  },
-  {
-    id: 'lunch_rice_pork_tofu',
-    title: '【米饭】农家薄皮椒老豆腐红烧滑肉盖饭',
-    subtitle: '一次消耗半盒老豆腐+2根薄皮椒 · 咸香浓稠超级下饭',
-    slot: 'lunch',
-    stapleType: 'rice',
+    id: 'dish_mushroom_babycabbage_pork_dual',
+    title: '口蘑娃娃菜五花肉鲜汁盖浇饭',
+    subtitle: '换新菌菇鲜蔬 · 口蘑先干煎爆出天然“蘑菇汤” · 清甜咸鲜不油腻',
+    category: 'rice_bowl',
+    isFeaturedTonight: false,
+    isFreshRotation: true,
     prepMinutes: 5,
     cookMinutes: 9,
-    calories: 590,
-    proteinGrams: 34,
-    imageUrl: '/src/assets/images/wok_stir_fry_lunch_1793918768775.jpg',
-    coreEquipmentIds: ['gas_stove', 'wok', 'knife'],
-    existingCondimentIds: ['olive_oil', 'light_soy', 'chili_sauce', 'pepper', 'salt'],
-    requiredAdditionIds: ['tofu_chicken_greens'],
-    flavorFormula: '家常红烧芡汁：生抽1.5勺 + 薄盐蚝油1.5勺 + 辣椒酱半勺 + 胡椒粉 + 玉米淀粉水半碗',
-    soloPortionNote: '盒马老豆腐豆香浓郁，先煎至两面金黄吸饱肉汁，配米饭连吃两碗！',
+    calories: 560,
+    proteinGrams: 27,
+    imageKey: 'stir_fry',
+    coreEquipmentIds: ['gas_stove', 'wok', 'mini_rice_cooker', 'knife'],
+    existingCondimentIds: ['rapeseed_oil', 'basic_seasonings', 'aromatics_fresh', 'duojiao_sauce'],
+    requiredAdditionIds: ['buy_pork_belly', 'buy_fresh_rotation_veg'],
+    flavorFormula: '天然菌菇鲜汁：口蘑煎出鲜汤 + 生抽1勺 + 薄盐蚝油1勺 + 白胡椒粉（可选半勺剁椒提微辣）',
+    sauceDivisionNote: '口蘑自带极强谷氨酸鲜味，调料务必克制，生抽蚝油各1勺即可突出食材本鲜。',
+    antiFailRule: '【先菜帮后菜叶】娃娃菜菜帮和菜叶分开切；口蘑切片后先贴锅面煎香出汁，鲜味翻倍。',
+    soloPortionNote: '既可盖热米饭，也可直接当鲜韭叶面的浇头，蔬菜量充足、汤汁清亮拌饭极香。',
     steps: [
       {
-        id: 'l_rt_1',
+        id: 'mbp_1',
         phase: 'prep',
         deviceLabel: '菜刀切配',
-        title: '老豆腐切厚片，肉片加玉米淀粉上浆，薄皮椒切斜片',
-        detail: '取半盒老豆腐（190g）切厚片；猪肉或鸡腿肉120g切片，加半勺生抽、1小勺玉米淀粉抓匀；薄皮椒2根切片，葱蒜切末。',
+        title: '口蘑切厚片，娃娃菜帮叶分离，五花肉切薄片',
+        detail: '口蘑150g切4mm厚片；娃娃菜半颗（约200g）竖切条并将帮、叶分开；五花肉100g切薄片，切2瓣粗蒜粒。',
         durationSeconds: 180
       },
       {
-        id: 'l_rt_2',
+        id: 'mbp_2',
         phase: 'wok',
         deviceLabel: '燃气灶+炒锅',
-        title: '先煎老豆腐至两面金黄，推到锅边下肉片葱蒜爆香',
-        detail: '炒锅下1勺炒菜油，放入老豆腐片中小火煎3分钟至表面金黄起壳；将豆腐推到锅边，下葱蒜末和肉片滑炒变色。',
-        durationSeconds: 210
+        title: '煸香五花肉，下口蘑厚片中大火煎软出鲜汁',
+        detail: '炒锅下1勺菜籽油炒香五花肉，直接下口蘑片平铺煎90秒至边缘微黄、溢出鲜香蘑菇汁，再放粗蒜粒爆5秒。',
+        durationSeconds: 180
       },
       {
-        id: 'l_rt_3',
+        id: 'mbp_3',
         phase: 'wok',
         deviceLabel: '燃气灶+炒锅',
-        title: '加入薄皮椒与蚝油淀粉汁，咕嘟2分钟盖浇米饭',
-        detail: '放入薄皮椒片，倒入半碗清水、1勺生抽、1.5勺薄盐蚝油、半勺辣椒酱，焖煮2分钟后淋入少许水淀粉收浓，连汁带菜盖在米饭上。',
-        durationSeconds: 150
-      }
-    ]
-  },
-  {
-    id: 'lunch_rice_tiger_pepper_egg',
-    title: '【米饭】虎皮薄皮椒焦边荷包蛋 + 蒜蓉蚝油油麦菜饭',
-    subtitle: '还没买肉时的神仙素荤下饭王 · 2颗谷物蛋+3根薄皮椒+250g油麦菜',
-    slot: 'lunch',
-    stapleType: 'rice',
-    prepMinutes: 4,
-    cookMinutes: 8,
-    calories: 540,
-    proteinGrams: 22,
-    imageUrl: '/src/assets/images/wok_stir_fry_lunch_1793918768775.jpg',
-    coreEquipmentIds: ['gas_stove', 'wok', 'knife'],
-    existingCondimentIds: ['olive_oil', 'light_soy', 'vinaigrette', 'chili_sauce', 'salt'],
-    requiredAdditionIds: ['eggs_bread_noodles', 'tofu_chicken_greens'],
-    flavorFormula: '灵魂糖醋虎皮汁：生抽1.5勺 + 薄盐蚝油1勺 + 油醋汁1勺(自带微甜果酸) + 淀粉半勺 + 水3勺',
-    soloPortionNote: '你的油醋汁含微甜酸味，拿来调“虎皮青椒荷包蛋”的酱汁简直是作弊级美味，顺便消灭半袋油麦菜！',
-    steps: [
-      {
-        id: 'l_tp_1',
-        phase: 'wok',
-        deviceLabel: '燃气灶+炒锅',
-        title: '先用蒜末蚝油大火40秒快炒250g油麦菜铺在饭旁',
-        detail: '油麦菜洗净切段（250g），炒锅热油爆香3瓣蒜末，下油麦菜大火翻炒30秒，挤入1勺薄盐蚝油拌匀，盛在米饭盘的一侧。',
+        title: '先下娃娃菜帮炒软，再放菜叶与生抽蚝油收汁盖饭',
+        detail: '下娃娃菜帮翻炒45秒，放入菜叶、1勺生抽、1勺薄盐蚝油、白胡椒粉（喜微辣加半勺蒜蓉剁椒），翻炒30秒至菜叶微透明裹汁即可盖饭！',
         durationSeconds: 120
-      },
-      {
-        id: 'l_tp_2',
-        phase: 'wok',
-        deviceLabel: '燃气灶+炒锅',
-        title: '免洗锅直接煎2颗焦边荷包蛋，干煸薄皮椒出虎皮',
-        detail: '同一个炒锅煎2颗荷包蛋盛出；锅底留余油，放入拍扁切段的3根薄皮椒，用铲子按压干煸90秒至表皮起焦斑虎皮。',
-        durationSeconds: 180
-      },
-      {
-        id: 'l_tp_3',
-        phase: 'wok',
-        deviceLabel: '燃气灶+炒锅',
-        title: '倒回荷包蛋，淋入生抽蚝油油醋芡汁大火收汁',
-        detail: '把荷包蛋倒回锅中用铲子切大块，淋入调好的酱汁（生抽+蚝油+油醋汁+水淀粉），大火咕嘟30秒让蛋白吸饱汤汁，盖在米饭另一侧！',
-        durationSeconds: 90
-      }
-    ]
-  },
-  {
-    id: 'lunch_biang_noodles',
-    title: '【面条】空气炸锅黄金脆哨豆腐 + 油醋辣酱干拌龙须面',
-    subtitle: '午间双锅王牌拌面 · 炸锅烤脆豆腐浇头 + 炒锅煮龙须面烫青菜',
-    slot: 'lunch',
-    stapleType: 'noodles',
-    prepMinutes: 4,
-    cookMinutes: 10,
-    calories: 530,
-    proteinGrams: 25,
-    imageUrl: '/src/assets/images/wok_stir_fry_lunch_1793918768775.jpg',
-    coreEquipmentIds: ['air_fryer', 'gas_stove', 'wok', 'knife'],
-    existingCondimentIds: ['olive_oil', 'vinaigrette', 'light_soy', 'chili_sauce', 'pepper', 'salt'],
-    requiredAdditionIds: ['eggs_bread_noodles', 'tofu_chicken_greens'],
-    flavorFormula: '黄金酸辣拌面汁：蒜末2瓣 + 油醋汁1.5勺 + 生抽1勺 + 薄盐蚝油1勺 + 辣椒酱1勺',
-    soloPortionNote: '盒马老豆腐切小丁进空气炸锅烤到外酥里嫩像肉哨子一样香，配酸辣干拌面绝配！',
-    steps: [
-      {
-        id: 'l2_s1',
-        phase: 'air_fryer',
-        deviceLabel: '空气炸锅',
-        title: '半盒老豆腐(190g)切小丁刷油，200°C烤10分钟成黄金脆哨',
-        detail: '半盒老豆腐切1.5cm小方丁，表面淋几滴油和少许盐、胡椒粉，空气炸锅200°C烤10分钟至外皮金黄酥脆。',
-        durationSeconds: 600
-      },
-      {
-        id: 'l2_s2',
-        phase: 'wok',
-        deviceLabel: '燃气灶+炒锅',
-        title: '炒锅水沸下龙须挂面与小白菜/油麦菜同煮90秒',
-        detail: '在空气炸锅剩3分钟时，炒锅水开下入100g龙须挂面和一把小白菜，煮90秒捞出沥干放入大碗。',
-        durationSeconds: 150
-      },
-      {
-        id: 'l2_s3',
-        phase: 'plate',
-        deviceLabel: '混合拌匀',
-        title: '趁热拌入蒜末油醋蚝油辣汁，铺满黄金脆豆腐',
-        detail: '面条趁热加入蒜末、油醋汁、生抽、薄盐蚝油、辣椒酱拌匀，顶部铺上刚出炉的咔滋脆豆腐丁。',
-        durationSeconds: 60
-      }
-    ]
-  },
-  {
-    id: 'lunch_noodle_pepper_meat',
-    title: '【面条】薄皮椒蚝油滑肉丝现炒浇头拌面（或浓汤面）',
-    subtitle: '面馆级现炒码子面 · 玉米淀粉滑肉丝+薄皮椒丝裹满每根龙须面',
-    slot: 'lunch',
-    stapleType: 'noodles',
-    prepMinutes: 5,
-    cookMinutes: 8,
-    calories: 575,
-    proteinGrams: 35,
-    imageUrl: '/src/assets/images/wok_stir_fry_lunch_1793918768775.jpg',
-    coreEquipmentIds: ['gas_stove', 'wok', 'knife'],
-    existingCondimentIds: ['olive_oil', 'light_soy', 'chili_sauce', 'pepper', 'salt'],
-    requiredAdditionIds: ['eggs_bread_noodles', 'tofu_chicken_greens'],
-    flavorFormula: '面馆浓香浇头：生抽1.5勺 + 薄盐蚝油1.5勺 + 辣椒酱半勺 + 淀粉锁水 + 原面汤3勺',
-    soloPortionNote: '先用炒锅烧水煮面捞出（不用洗锅！），擦干直接下油炒青椒肉丝浇头，一锅到底！',
-    steps: [
-      {
-        id: 'l_pm_1',
-        phase: 'prep',
-        deviceLabel: '菜刀切配',
-        title: '鸡腿肉/猪肉切丝加淀粉抓匀，薄皮椒2根切丝',
-        detail: '肉130g切粗丝，加半勺生抽、半勺蚝油、胡椒粉、1小勺玉米淀粉抓匀；薄皮椒2根切丝，葱姜蒜切末。',
-        durationSeconds: 180
-      },
-      {
-        id: 'l_pm_2',
-        phase: 'wok',
-        deviceLabel: '燃气灶+炒锅',
-        title: '炒锅先煮90秒龙须面垫底，原锅擦干直接炒肉丝浇头',
-        detail: '炒锅水沸下龙须挂面和几片小白菜煮90秒捞入碗中（留小半碗面汤备用）；原锅开火滑炒肉丝至变色。',
-        durationSeconds: 180
-      },
-      {
-        id: 'l_pm_3',
-        phase: 'wok',
-        deviceLabel: '燃气灶+炒锅',
-        title: '下葱蒜薄皮椒丝大火翻炒，加面汤蚝油收浓浇在面上',
-        detail: '下葱姜蒜和薄皮椒丝大火翻炒1分钟，加1勺生抽、1勺薄盐蚝油、半勺辣椒酱和3勺煮面水，收成浓稠卤汁直接浇在龙须面上拌开！',
-        durationSeconds: 120
-      }
-    ]
-  },
-  {
-    id: 'lunch_noodle_scallion_egg',
-    title: '【面条】老上海葱油焦香双蛋蚝油拌面 + 烫油麦菜',
-    subtitle: '盒马大葱+谷物蛋+龙须面黄金组合 · 10分钟香气扑鼻',
-    slot: 'lunch',
-    stapleType: 'noodles',
-    prepMinutes: 3,
-    cookMinutes: 8,
-    calories: 510,
-    proteinGrams: 22,
-    imageUrl: '/src/assets/images/breakfast_today_combo_1793918767558.jpg',
-    coreEquipmentIds: ['gas_stove', 'wok', 'knife'],
-    existingCondimentIds: ['olive_oil', 'light_soy', 'chili_sauce', 'pepper'],
-    requiredAdditionIds: ['eggs_bread_noodles', 'tofu_chicken_greens'],
-    flavorFormula: '快手葱油豉油汁：大葱丝煸油 + 生抽2勺 + 薄盐蚝油1勺 + 辣椒酱半勺',
-    soloPortionNote: '盒马葱姜蒜组合里的大葱切细丝，用新买的炒菜油煸出焦香葱油，拌龙须面香迷糊了！',
-    steps: [
-      {
-        id: 'l_se_1',
-        phase: 'wok',
-        deviceLabel: '燃气灶+炒锅',
-        title: '先烧水煮熟龙须面与150g油麦菜捞出装碗',
-        detail: '炒锅水开下入100g龙须挂面与洗净的油麦菜段，煮90秒捞出沥干放入大面碗中。',
-        durationSeconds: 150
-      },
-      {
-        id: 'l_se_2',
-        phase: 'wok',
-        deviceLabel: '燃气灶+炒锅',
-        title: '原锅煎2颗焦边荷包蛋，下大葱丝中小火煸出金黄葱油',
-        detail: '锅中倒1.5勺油，煎2颗焦边荷包蛋盖在面上；锅底余油放入1大把大葱丝，中小火慢煸2分钟至葱丝微焦、葱香四溢。',
-        durationSeconds: 180
-      },
-      {
-        id: 'l_se_3',
-        phase: 'plate',
-        deviceLabel: '激香拌面',
-        title: '关火倒入生抽与薄盐蚝油冒泡，趁热淋在面上拌匀',
-        detail: '关火利用余温倒入2勺生抽、1勺薄盐蚝油激出浓郁酱香，连葱带油浇在龙须面和荷包蛋上，喜辣加半勺辣椒酱！',
-        durationSeconds: 60
       }
     ]
   },
 
   // ============================================================================
-  // === DINNER RECIPES (晚上：3款猛火炒饭 + 3款简单小米粥配小炒 + 3款暖胃汤面) ===
+  // 4. 控蛋干爽炒饭系列（3款：严格执行 1.5–2 蛋控水 & 蛋黄拌冷饭铁律）
   // ============================================================================
   {
-    id: 'dinner_fried_rice_golden_egg',
-    title: '【晚间炒饭】锅边酱油辣椒酱黄金葱花蛋炒饭 + 小白菜清汤',
-    subtitle: '把中午多焖的1碗冷饭变废为宝 · 燃气灶+炒锅5分钟爆出街头大排档锅气',
-    slot: 'dinner',
-    stapleType: 'fried_rice',
-    prepMinutes: 2,
-    cookMinutes: 5,
-    calories: 510,
-    proteinGrams: 21,
-    imageUrl: '/src/assets/images/wok_stir_fry_lunch_1793918768775.jpg',
-    coreEquipmentIds: ['gas_stove', 'wok', 'knife'],
-    existingCondimentIds: ['olive_oil', 'light_soy', 'chili_sauce', 'pepper', 'salt'],
-    requiredAdditionIds: ['eggs_bread_noodles', 'tofu_chicken_greens'],
-    flavorFormula: '灵魂炒饭公式：谷物蛋2枚 + 大葱花1大把 + 锅边生抽1.5勺 + 辣椒酱半勺 + 胡椒粉',
-    soloPortionNote: '中午焖饭时多焖1碗，摊平放冰箱冷藏下午收干表面水分；晚上用燃气灶大火快炒，粒粒金黄分明、绝不粘锅！',
-    steps: [
-      {
-        id: 'd_fr1_1',
-        phase: 'prep',
-        deviceLabel: '备饭窍门',
-        title: '冷米饭抓散（或拌入1颗蛋黄），切足量大葱花',
-        detail: '取出中午预留冷藏的1碗米饭，用勺背或手捏散结块；盒马大码谷物蛋2枚打散，大葱切1大把葱花。',
-        durationSeconds: 90
-      },
-      {
-        id: 'd_fr1_2',
-        phase: 'wok',
-        deviceLabel: '燃气灶+炒锅',
-        title: '热锅滑散鸡蛋，倒入米饭大火翻炒至粒粒跳舞',
-        detail: '炒锅烧热下1勺油，倒入蛋液快速搅成蓬松碎蛋花，立刻倒入冷米饭，开大火用铲背边压边翻炒2分钟至米粒干爽弹跳。',
-        durationSeconds: 150
-      },
-      {
-        id: 'd_fr1_3',
-        phase: 'wok',
-        deviceLabel: '燃气灶+炒锅',
-        title: '沿锅边淋入生抽激出焦香，撒大把葱花与辣椒酱出锅',
-        detail: '沿着滚烫的锅边淋入1.5勺生抽（瞬间冒起酱香白烟），加半勺辣椒酱、少许白胡椒粉和1大把葱花翻炒20秒盛出！锅底不用洗直接冲碗开水烫几片小白菜做配汤。',
-        durationSeconds: 60
-      }
-    ]
-  },
-  {
-    id: 'dinner_fried_rice_pepper_chicken',
-    title: '【晚间炒饭】薄皮椒蚝油滑鸡腿丁/肉丁猛火酱油炒饭',
-    subtitle: '有肉有菜有蛋一盘端 · 玉米淀粉锁住鸡丁肉汁 · 薄皮椒清脆解腻',
-    slot: 'dinner',
-    stapleType: 'fried_rice',
+    id: 'dish_ajisen_chahan',
+    title: '味千风·自制虾粉葱油控蛋干爽炒饭',
+    subtitle: '今晚主推 · 严格控蛋1.5–2枚 · 1蛋黄+油抓散冷饭 · 空锅焙碎虾粉鲜香炸裂',
+    category: 'fried_rice',
+    isFeaturedTonight: true,
+    isFreshRotation: false,
     prepMinutes: 4,
     cookMinutes: 6,
     calories: 560,
-    proteinGrams: 34,
-    imageUrl: '/src/assets/images/wok_stir_fry_lunch_1793918768775.jpg',
+    proteinGrams: 22,
+    imageKey: 'stir_fry',
     coreEquipmentIds: ['gas_stove', 'wok', 'knife'],
-    existingCondimentIds: ['olive_oil', 'light_soy', 'chili_sauce', 'pepper', 'salt'],
-    requiredAdditionIds: ['eggs_bread_noodles', 'tofu_chicken_greens'],
-    flavorFormula: '招牌肉丁炒饭味型：淀粉嫩肉丁 + 薄皮椒碎 + 生抽1.5勺 + 薄盐蚝油1勺 + 蒜末',
-    soloPortionNote: '把盒马买的薄皮椒切小丁炒进饭里，微辣清香完全不腻，连配菜都省了，吃完只洗一个盘子！',
+    existingCondimentIds: ['rapeseed_oil', 'basic_seasonings', 'dried_shrimp', 'aromatics_fresh', 'family_nut_chili'],
+    requiredAdditionIds: ['buy_muxu_pack'],
+    flavorFormula: '味千干爽鲜味：自制干焙虾粉1勺 + 锅边生抽1.2勺 + 食盐1/4小勺 + 白胡椒粉 + 关火拌家传干果辣酱',
+    sauceDivisionNote: '严禁加川娃子含水剁椒（会潮湿）！出锅装盘后舀半勺家传干果香酥辣椒酱，花生芝麻配米粒绝了。',
+    antiFailRule: '【控蛋干爽+5秒防糊铁律】200g冷饭绝不超过2颗蛋！只用1颗纯蛋黄+半小勺油抓散冷饭（蛋清绝不进饭）；另一颗蛋+多余蛋清先热油炸出焦泡盛出；小香葱最后10秒下锅！',
+    soloPortionNote: '完美消耗前一晚迷你电饭煲多焖的那1份敞口冷藏冷饭，5分钟爆出餐厅铁板级粒粒跳舞干爽炒饭！',
     steps: [
       {
-        id: 'd_fr2_1',
+        id: 'ajc_1',
         phase: 'prep',
-        deviceLabel: '菜刀切配',
-        title: '鸡腿肉/猪肉切1cm小丁加淀粉抓嫩，薄皮椒2根切小丁',
-        detail: '肉100g切小丁，加半勺生抽、半小勺玉米淀粉、胡椒粉抓匀；薄皮椒2根去籽切小方丁，切葱蒜末。',
-        durationSeconds: 150
+        deviceLabel: '焙虾粉+蛋黄抓饭',
+        title: '焙碎虾皮成虾粉；200g冷饭只加1颗纯蛋黄+半小勺菜籽油抓散',
+        detail: '无油空锅最小火干焙1小把虾皮30秒刀面压碎成虾粉；取出冷藏的200g干爽冷米饭，打入1颗纯蛋黄+半小勺菜籽油用手捏抓至米粒颗颗金黄松散（蛋清留碗里与第2颗全蛋打散）。',
+        durationSeconds: 180,
+        parallelTip: '蛋清绝对不能倒进冷米饭，这是杜绝粘锅湿糊的第一铁律！'
       },
       {
-        id: 'd_fr2_2',
+        id: 'ajc_2',
         phase: 'wok',
         deviceLabel: '燃气灶+炒锅',
-        title: '先滑炒肉丁与鸡蛋，下薄皮椒丁炒出虎皮清香',
-        detail: '炒锅下1勺油，先下肉丁大火滑炒90秒至变色焦香，推到锅边打入1颗鸡蛋炒散，再倒入薄皮椒丁和蒜末大火翻炒45秒。',
-        durationSeconds: 150
-      },
-      {
-        id: 'd_fr2_3',
-        phase: 'wok',
-        deviceLabel: '燃气灶+炒锅',
-        title: '倒入冷米饭，淋入生抽与薄盐蚝油猛火炒匀',
-        detail: '倒入1碗米饭大火翻炒，沿锅边淋1勺生抽、挤1勺薄盐蚝油，翻炒至每粒米裹满酱色与椒香即可装盘。',
-        durationSeconds: 90
-      }
-    ]
-  },
-  {
-    id: 'dinner_fried_rice_tofu_greens',
-    title: '【晚间炒饭】少油减脂版：黄金老豆腐碎 + 油麦菜鸡蛋炒饭',
-    subtitle: '半盒老豆腐捏碎炒成焦香“素肉末” · 半饭半豆腐热量直降150大卡',
-    slot: 'dinner',
-    stapleType: 'fried_rice',
-    prepMinutes: 3,
-    cookMinutes: 7,
-    calories: 420,
-    proteinGrams: 26,
-    imageUrl: '/src/assets/images/wok_stir_fry_lunch_1793918768775.jpg',
-    coreEquipmentIds: ['gas_stove', 'wok', 'knife'],
-    existingCondimentIds: ['olive_oil', 'light_soy', 'pepper', 'chili_sauce', 'salt'],
-    requiredAdditionIds: ['eggs_bread_noodles', 'tofu_chicken_greens'],
-    flavorFormula: '焦香豆腐炒饭：老豆腐捏碎干煸 + 生抽1.5勺 + 薄盐蚝油半勺 + 黑胡椒粉 + 油麦菜脆丁',
-    soloPortionNote: '晚上想吃香喷喷的炒饭又怕碳水超标？用半盒盒马老豆腐捏碎代替一半米饭，炒干水分后口感神似肉末炒饭！',
-    steps: [
-      {
-        id: 'd_fr3_1',
-        phase: 'prep',
-        deviceLabel: '切配准备',
-        title: '半盒老豆腐(190g)用手抓捏成碎粒，油麦菜切1cm小碎丁',
-        detail: '老豆腐沥干水分直接用手捏成米粒大小的碎渣；油麦菜取150g（尤其是脆嫩菜梗）切小碎丁。',
+        title: '热油先把蛋液炒出金黄焦泡盛出，下粗蒜爆5秒立刻倒金黄冷饭',
+        detail: '锅下1勺菜籽油烧热，倒入剩余蛋液（1全蛋+1蛋清）猛火炒至边缘起金黄焦泡飘炸蛋香盛出；原锅补半勺油下绿豆粗蒜粒爆5秒，立刻倒入抓散的黄金冷米饭物理降温防糊！',
         durationSeconds: 120
       },
       {
-        id: 'd_fr3_2',
-        phase: 'wok',
-        deviceLabel: '燃气灶+炒锅',
-        title: '炒锅少油先将老豆腐碎煸炒3分钟至金黄干香，下蛋液同炒',
-        detail: '炒锅倒半勺油，下豆腐碎中大火翻炒3分钟逼出水分至表面金黄微焦（像肉燥一样香），倒入1颗蛋液炒散。',
-        durationSeconds: 210
+        id: 'ajc_3',
+        phase: 'plate',
+        deviceLabel: '大火炒散+锅边淋生抽',
+        title: '大火炒至米粒跳舞，撒虾粉、回锅焦蛋、锅边淋生抽，关火撒葱花',
+        detail: '开大火压散翻炒90秒至米粒干爽弹跳，倒入自制虾粉、回锅焦香炒蛋、少许盐和白胡椒粉，沿滚烫锅边淋1.2勺生抽激出焦香，下翠绿小香葱翻10秒立刻出锅！装盘后舀半勺家传干果香酥辣椒酱。',
+        durationSeconds: 120
+      }
+    ]
+  },
+  {
+    id: 'dish_garlic_crisp_fried_rice',
+    title: '铁板黄金脆蒜酥虾皮控蛋炒饭（没肉没菜宝藏版）',
+    subtitle: '冰箱见底时的神仙救急餐 · 免剥净蒜米炼出金黄脆蒜酥 · 满屋蒜香不糊苦',
+    category: 'fried_rice',
+    isFeaturedTonight: false,
+    isFreshRotation: false,
+    prepMinutes: 4,
+    cookMinutes: 7,
+    calories: 540,
+    proteinGrams: 19,
+    imageKey: 'stir_fry',
+    coreEquipmentIds: ['gas_stove', 'wok', 'knife'],
+    existingCondimentIds: ['rapeseed_oil', 'basic_seasonings', 'dried_shrimp', 'aromatics_fresh', 'family_nut_chili'],
+    requiredAdditionIds: ['buy_muxu_pack'],
+    flavorFormula: '铁板蒜酥味型：金黄脆蒜酥 + 自制虾粉1勺 + 锅边生抽1.2勺 + 白胡椒粉 + 装盘家传干果辣椒酱',
+    sauceDivisionNote: '纯干爽铁板风味，绝不放湿酱；装盘后搭家传干果香酥辣椒酱双重酥脆。',
+    antiFailRule: '【小火炼蒜酥+米饭灭火】6瓣蒜米切绿豆粗粒，冷油小火慢炸至淡微黄立刻捞出一半防余温变苦，剩一半在锅里立刻倒冷米饭瞬间降温！',
+    soloPortionNote: '懒得买菜又想吃得极度讲究？只要家里还有冷米饭、免剥蒜米和2颗蛋，就能复刻铁板烧餐厅招牌蒜香炒饭。',
+    steps: [
+      {
+        id: 'gcf_1',
+        phase: 'prep',
+        deviceLabel: '备料控蛋',
+        title: '6瓣净蒜米去芯切绿豆粗粒，1颗纯蛋黄+半小勺油抓散冷米饭',
+        detail: '蒜米去芯切均匀绿豆粗粒（大小一致才不会部分焦苦）；200g冷饭用1颗纯蛋黄+半小勺菜籽油抓散；另1颗蛋+1蛋清打散。',
+        durationSeconds: 150
       },
       {
-        id: 'd_fr3_3',
+        id: 'gcf_2',
         phase: 'wok',
         deviceLabel: '燃气灶+炒锅',
-        title: '加入小半碗米饭与油麦菜碎，淋生抽蚝油胡椒粉大火出锅',
-        detail: '倒入小半碗米饭翻炒1分钟，最后撒入油麦菜脆丁、1.5勺生抽、半勺薄盐蚝油、足量胡椒粉，翻炒30秒断生即成！',
+        title: '冷油小火炸出淡金蒜酥盛出一半，余油大火炸香鸡蛋与米饭',
+        detail: '锅下1.5勺菜籽油，冷油下粗蒜粒最小火慢炸约90秒至呈浅淡金黄立刻捞出一半沥油（余温会继续变深金酥脆）；锅里剩蒜油转大火先炒焦香蛋盛出，立刻倒黄金冷饭翻炒至干爽。',
+        durationSeconds: 180
+      },
+      {
+        id: 'gcf_3',
+        phase: 'plate',
+        deviceLabel: '撒蒜酥出锅',
+        title: '锅边淋生抽、撒虾粉与脆蒜酥，关火下葱花出锅',
+        detail: '米粒弹跳后倒回焦蛋、1勺虾粉、白胡椒粉，沿锅边淋1.2勺生抽激香，关火倒入留好的黄金脆蒜酥与小香葱兜匀装盘。',
         durationSeconds: 90
       }
     ]
   },
   {
-    id: 'dinner_congee_millet_pepper_egg',
-    title: '【小米粥+炒菜】金黄米油纯小米粥 + 猛火薄皮椒炒鸡蛋',
-    subtitle: '你最爱的“简单纯粥+快手热炒” · 1碗养胃黄小米粥配1盘焦香青椒炒蛋',
-    slot: 'dinner',
-    stapleType: 'congee',
-    prepMinutes: 3,
-    cookMinutes: 15,
-    calories: 410,
-    proteinGrams: 20,
-    imageUrl: '/src/assets/images/air_fryer_dinner_1793918770202.jpg',
+    id: 'dish_wuhua_garlicyellow_fried_rice',
+    title: '五花肉丁蒜黄干爽酱香炒饭',
+    subtitle: '换新肉丁炒饭 · 猪油锅气包裹米粒 + 蒜黄清甜解腻 · 零湿酱不粘锅',
+    category: 'fried_rice',
+    isFeaturedTonight: false,
+    isFreshRotation: true,
+    prepMinutes: 4,
+    cookMinutes: 6,
+    calories: 610,
+    proteinGrams: 26,
+    imageKey: 'stir_fry',
     coreEquipmentIds: ['gas_stove', 'wok', 'knife'],
-    existingCondimentIds: ['olive_oil', 'light_soy', 'salt', 'chili_sauce'],
-    requiredAdditionIds: ['eggs_bread_noodles', 'tofu_chicken_greens'],
-    flavorFormula: '黄金晚饭搭档：零调味纯香小米粥 + 锅边生抽薄盐蚝油爆炒《薄皮椒炒富硒蛋》',
-    soloPortionNote: '小米比大米更容易煮熟！水开下小米滴2滴橄榄油煮15分钟即出浓稠金黄米油；盛出后再用炒锅花2分钟炒盘青椒鸡蛋，简单纯粹！',
+    existingCondimentIds: ['rapeseed_oil', 'basic_seasonings', 'aromatics_fresh', 'family_nut_chili'],
+    requiredAdditionIds: ['buy_pork_belly', 'buy_muxu_pack', 'buy_fresh_rotation_veg'],
+    flavorFormula: '干爽脂香炒饭：五花肉丁70g + 控蛋1.5枚 + 锅边生抽1.2勺 + 白胡椒粉 + 蒜黄碎100g',
+    sauceDivisionNote: '不放含水湿酱；装盘后按喜好舀半勺家传干果香酥辣椒酱增香。',
+    antiFailRule: '【足底油+后放蒜黄】70g少量五花肉直接给足底油别干等出油，肉炒前段不淋生抽；蒜黄最后15秒下锅断生防出水。',
+    soloPortionNote: '把昨晚的冷米饭和本周换新的蒜黄、五花肉合一盘，有肉有菜有蛋，吃完只洗一口锅一只盘。',
     steps: [
       {
-        id: 'd_cm1_1',
+        id: 'wgf_1',
+        phase: 'prep',
+        deviceLabel: '切丁+蛋黄拌饭',
+        title: '五花肉70g切小丁，蒜黄切1.5cm碎段，1纯蛋黄+半勺油拌冷饭',
+        detail: '半解冻五花肉切小丁；蒜黄100g彻底沥干切碎段；200g冷饭加1纯蛋黄+半小勺油抓散，另1全蛋+1蛋清先炒焦盛出。',
+        durationSeconds: 180
+      },
+      {
+        id: 'wgf_2',
         phase: 'wok',
-        deviceLabel: '熬小米粥',
-        title: '水开下入半小碗黄小米(约50g)，滴2滴油中小火熬15分钟盛出',
-        detail: '锅中烧开600ml水，水沸后下淘洗一遍的黄小米（切勿冷水下锅以防粘底），滴2滴橄榄油，转中小火半盖锅盖煮15分钟至金黄浓稠，盛入大碗。',
+        deviceLabel: '燃气灶+炒锅',
+        title: '足底油煸焦五花肉丁，下粗蒜爆5秒立刻倒黄金冷饭灭火',
+        detail: '锅下1勺菜籽油煸香五花肉丁至微焦（先不放生抽），下少许粗蒜粒爆5秒立刻倒抓散的黄金冷米饭大火翻炒90秒至粒粒干爽。',
+        durationSeconds: 150
+      },
+      {
+        id: 'wgf_3',
+        phase: 'plate',
+        deviceLabel: '收尾出锅',
+        title: '回锅焦蛋、锅边淋生抽，最后15秒下蒜黄碎翻匀装盘',
+        detail: '倒回焦蛋、沿热锅边淋1.2勺生抽、撒少许盐和白胡椒粉，最后倒入蒜黄碎猛火翻炒15秒立刻关火出锅！',
+        durationSeconds: 60
+      }
+    ]
+  },
+
+  // ============================================================================
+  // 5. 虎皮煎老豆腐 & 纯粹黄小米粥系列（2款：绝不泡塌焦壳、零酸零甜）
+  // ============================================================================
+  {
+    id: 'dish_wuhua_onion_panfried_tofu',
+    title: '猪油干香虎皮煎老豆腐（不勾芡版）+ 纯粹金黄黄小米粥',
+    subtitle: '铁律升级版 · 仅用40g五花肉煸脆引猪油干煎 · 少水收干绝不泡塌焦壳',
+    category: 'tofu_porridge',
+    isFeaturedTonight: false,
+    isFreshRotation: true,
+    prepMinutes: 4,
+    cookMinutes: 16,
+    calories: 490,
+    proteinGrams: 27,
+    imageKey: 'tofu_porridge',
+    coreEquipmentIds: ['gas_stove', 'wok', 'knife'],
+    existingCondimentIds: ['rapeseed_oil', 'basic_seasonings', 'aromatics_fresh', 'family_nut_chili'],
+    requiredAdditionIds: ['buy_pork_belly', 'buy_tofu_millet'],
+    flavorFormula: '干香咸鲜焦壳：40g五花肉引猪油 + 生抽1勺 + 薄盐蚝油半勺 + 白胡椒粉 + 装盘舀半勺家传干果香酥辣椒酱',
+    sauceDivisionNote: '绝不加半碗淀粉水久焖！收干后直接盛盘，舀半勺家传干果香酥辣椒酱配酥脆豆腐壳，绝配纯粹黄小米粥。',
+    antiFailRule: '【煎豆腐不泡塌铁律】五花肉只放3–4片（40g）煸出焦脆猪油香；老豆腐煎至两面厚实金黄虎皮，只淋2勺水+生抽蚝油30秒大火收干不勾芡！',
+    soloPortionNote: '先用炒锅15分钟熬出一碗飘金黄米油的零调味纯小米粥盛出，再刷锅6分钟干煎外焦里嫩的虎皮老豆腐，周五晚间最治愈！',
+    steps: [
+      {
+        id: 'wpt_1',
+        phase: 'wok',
+        deviceLabel: '熬纯粹小米粥',
+        title: '水沸下50g黄小米滴2滴油，中小火熬15分钟出金黄米油盛出',
+        detail: '炒锅烧开600ml水，水沸后下淘洗一遍的50g黄小米（切勿冷水下锅防粘底），滴2滴菜籽油或橄榄油，转中小火半盖煮15分钟至米油浓稠，盛入大碗保温。',
         durationSeconds: 900,
-        parallelTip: '熬粥期间顺手把3根薄皮椒切块、打散2颗盒马谷物蛋。'
+        parallelTip: '熬粥期间切半盒老豆腐（190g，厨房纸吸干表面水分）、切3–4片共40g五花肉、切绿豆粗蒜粒和小香葱。'
       },
       {
-        id: 'd_cm1_2',
+        id: 'wpt_2',
         phase: 'wok',
         deviceLabel: '燃气灶+炒锅',
-        title: '炒锅冲净擦干，先干煸薄皮椒块至表皮微焦起虎皮',
-        detail: '热锅下少许油，放入拍蒜和3根薄皮椒块，大火翻炒60秒至青椒表皮起焦斑、辣香四溢。',
-        durationSeconds: 75
+        title: '洗净擦干锅，先煸脆40g五花肉引猪油，把老豆腐两面煎出金黄虎皮壳',
+        detail: '锅下1勺菜籽油，先将40g五花肉片小火煸至金黄焦脆拨到锅边（或盛出），平铺老豆腐厚片中小火每面煎2.5分钟至两面起厚实金黄焦壳。',
+        durationSeconds: 300
       },
       {
-        id: 'd_cm1_3',
-        phase: 'wok',
-        deviceLabel: '燃气灶+炒锅',
-        title: '淋入2颗鸡蛋液包裹青椒，沿锅边烹入生抽蚝油出锅',
-        detail: '直接把打散的2颗蛋液淋在青椒上，待底部定型后大块翻炒，沿锅边淋1勺生抽、半勺薄盐蚝油翻匀出锅！配热乎小米粥绝配！',
-        durationSeconds: 75
-      }
-    ]
-  },
-  {
-    id: 'dinner_wok_soup',
-    title: '【小米粥+炒菜】暖胃纯小米粥 + 40秒蒜蓉蚝油油麦菜 & 辣酱荷包蛋',
-    subtitle: '1碗金黄小米粥 + 1盘翠绿蒜蓉青菜 + 1颗流心辣酱煎蛋 · 清爽助眠',
-    slot: 'dinner',
-    stapleType: 'congee',
-    prepMinutes: 3,
-    cookMinutes: 15,
-    calories: 380,
-    proteinGrams: 18,
-    imageUrl: '/src/assets/images/air_fryer_dinner_1793918770202.jpg',
-    coreEquipmentIds: ['gas_stove', 'wok', 'knife'],
-    existingCondimentIds: ['olive_oil', 'light_soy', 'chili_sauce', 'salt'],
-    requiredAdditionIds: ['eggs_bread_noodles', 'tofu_chicken_greens'],
-    flavorFormula: '纯香小米粥 + 猛火蒜蓉薄盐蚝油油麦菜(250g) + 生抽辣椒酱煎荷包蛋',
-    soloPortionNote: '完全按你“简单粥+炒菜”的喜好设计：粥里不放乱七八糟的料，纯粹喝米香；配菜40秒大火快炒半袋油麦菜，清脆爽口！',
-    steps: [
-      {
-        id: 'd2_s1',
-        phase: 'wok',
-        deviceLabel: '熬小米粥',
-        title: '水沸下黄小米（或小米+大米二米）熬15分钟至浓稠盛出',
-        detail: '600ml开水下入50g黄小米，中小火熬煮15分钟至米油浮面，盛入大粥碗晾至微温适口。',
-        durationSeconds: 900
-      },
-      {
-        id: 'd2_s2',
-        phase: 'wok',
-        deviceLabel: '燃气灶+炒锅',
-        title: '原锅擦干煎1颗焦边荷包蛋，淋半勺生抽与辣椒酱装盘',
-        detail: '炒锅倒少许油，煎1颗外焦里嫩的荷包蛋，淋半勺生抽和半勺辣椒酱盛出做佐粥硬菜。',
-        durationSeconds: 90
-      },
-      {
-        id: 'd2_s3',
-        phase: 'wok',
-        deviceLabel: '燃气灶+炒锅',
-        title: '下蒜末爆香，大火40秒快炒250g蚝油油麦菜',
-        detail: '锅底下3瓣蒜末爆香，倒入半袋油麦菜（250g）大火翻炒30秒至断生翠绿，挤入1勺薄盐蚝油翻匀出锅，一粥两菜舒舒服服！',
+        id: 'wpt_3',
+        phase: 'plate',
+        deviceLabel: '少水收干不勾芡',
+        title: '下粗蒜5秒激香，淋生抽蚝油与2勺清水30秒收干，盛盘拌家传干果辣酱',
+        detail: '下粗蒜粒爆5秒，沿着锅边淋入1勺生抽、半勺薄盐蚝油、白胡椒粉和仅2勺清水，大火30秒迅速翻颠收干汁水锁住焦壳，撒小香葱盛盘，挖半勺家传干果香酥辣椒酱点缀，配热乎小米粥开动！',
         durationSeconds: 60
       }
     ]
   },
   {
-    id: 'dinner_congee_millet_tofu_meat',
-    title: '【小米粥+炒菜】大米小米二米粥 + 葱烧蚝油老豆腐滑肉片',
-    subtitle: '小米+大米同煮更绵绸 · 配一盘咸香下粥的葱烧老豆腐炒肉片',
-    slot: 'dinner',
-    stapleType: 'congee',
-    prepMinutes: 4,
+    id: 'dish_pan_fried_tofu_nut_chili',
+    title: '葱烧蒜蓉剁椒虎皮煎老豆腐 + 纯粹黄小米粥',
+    subtitle: '零肉纯煎版 · 老豆腐两面焦脆 + 川娃子蒜蓉剁椒微辣鲜香 · 1碗纯粹小米粥',
+    category: 'tofu_porridge',
+    isFeaturedTonight: false,
+    isFreshRotation: false,
+    prepMinutes: 3,
     cookMinutes: 15,
-    calories: 445,
-    proteinGrams: 29,
-    imageUrl: '/src/assets/images/air_fryer_dinner_1793918770202.jpg',
-    coreEquipmentIds: ['gas_stove', 'wok', 'knife'],
-    existingCondimentIds: ['olive_oil', 'light_soy', 'chili_sauce', 'pepper', 'salt'],
-    requiredAdditionIds: ['eggs_bread_noodles', 'tofu_chicken_greens'],
-    flavorFormula: '绵滑二米粥（黄小米30g+大米20g） + 葱烧豆腐汁（薄盐蚝油1勺+生抽1勺+玉米淀粉半勺）',
-    soloPortionNote: '黄小米里掺一点大米（或中午剩的2勺熟米饭）一起煮，米汤会比纯小米粥更粘稠顺滑；配一盘葱烧老豆腐，营养满分！',
-    steps: [
-      {
-        id: 'd_cm3_1',
-        phase: 'wok',
-        deviceLabel: '熬二米粥',
-        title: '黄小米+少许大米(或熟米饭)下沸水锅熬12–15分钟盛出',
-        detail: '沸水下入黄小米与少许大米（或2勺中午剩饭加速浓稠），滴2滴油熬至米粒开花浓稠盛出。',
-        durationSeconds: 800
-      },
-      {
-        id: 'd_cm3_2',
-        phase: 'wok',
-        deviceLabel: '燃气灶+炒锅',
-        title: '炒锅煎香半盒老豆腐片(190g)，下淀粉肉片与大葱段滑炒',
-        detail: '炒锅下少许油将老豆腐片煎至两面金黄，拨到一旁下入80g淀粉抓浆的肉片（或鸡腿片）和大葱斜段爆香。',
-        durationSeconds: 180
-      },
-      {
-        id: 'd_cm3_3',
-        phase: 'wok',
-        deviceLabel: '燃气灶+炒锅',
-        title: '淋入生抽薄盐蚝油与少许水淀粉收汁装盘，配二米粥开吃',
-        detail: '加入1勺生抽、1勺薄盐蚝油、少许胡椒粉和4勺清水咕嘟1分钟，收汁装盘，一口热乎二米粥配一口咸香葱烧豆腐！',
-        durationSeconds: 90
-      }
-    ]
-  },
-  {
-    id: 'dinner_noodle_tofu_greens',
-    title: '【晚间汤面】奶白煎蛋老豆腐小白菜热汤龙须面',
-    subtitle: '10分钟一锅出 · 1次消耗半盒老豆腐+150g小白菜 · 暖胃易消化',
-    slot: 'dinner',
-    stapleType: 'noodles',
-    prepMinutes: 3,
-    cookMinutes: 8,
-    calories: 440,
-    proteinGrams: 26,
-    imageUrl: '/src/assets/images/air_fryer_dinner_1793918770202.jpg',
-    coreEquipmentIds: ['gas_stove', 'wok', 'knife'],
-    existingCondimentIds: ['olive_oil', 'light_soy', 'pepper', 'salt'],
-    requiredAdditionIds: ['eggs_bread_noodles', 'tofu_chicken_greens'],
-    flavorFormula: '晚间清甜奶白汤：煎蛋冲开水 + 姜丝去腥 + 生抽1勺 + 薄盐蚝油半勺 + 白胡椒粉',
-    soloPortionNote: '晚上想吃热乎汤面又怕油腻？煎蛋冲开水煮老豆腐，汤头自带天然奶香，小白菜清甜解腻！',
-    steps: [
-      {
-        id: 'd_nt_1',
-        phase: 'wok',
-        deviceLabel: '燃气灶+炒锅',
-        title: '炒锅少油煎1颗荷包蛋，下姜丝冲入500ml滚水成奶白汤',
-        detail: '炒锅倒半勺油，煎熟1颗谷物蛋，放入几根姜丝爆香，直接冲入500ml开水，大火烧沸20秒汤色立刻变奶白。',
-        durationSeconds: 150
-      },
-      {
-        id: 'd_nt_2',
-        phase: 'wok',
-        deviceLabel: '燃气灶+炒锅',
-        title: '下入半盒老豆腐块(190g)慢煮3分钟出豆香',
-        detail: '将老豆腐切小块下锅，加1勺生抽、半勺薄盐蚝油、少许盐，中火煮3分钟让豆腐吸饱奶白蛋汤。',
-        durationSeconds: 180
-      },
-      {
-        id: 'd_nt_3',
-        phase: 'wok',
-        deviceLabel: '燃气灶+炒锅',
-        title: '下入1小把龙须面与150g小白菜煮90秒，撒胡椒粉出锅',
-        detail: '最后下入70g龙须挂面和洗净的小白菜，煮90秒即熟，出锅前撒入葱花和足量胡椒粉，连汤带面暖透全身！',
-        durationSeconds: 110
-      }
-    ]
-  },
-  {
-    id: 'dinner_noodle_velvet_meat',
-    title: '【晚间汤面】生姜胡椒滑肉片油麦菜清汤面',
-    subtitle: '生滚滑肉片汤面 · 玉米淀粉锁住肉汁 · 清爽高蛋白不长胖',
-    slot: 'dinner',
-    stapleType: 'noodles',
-    prepMinutes: 4,
-    cookMinutes: 7,
     calories: 430,
-    proteinGrams: 30,
-    imageUrl: '/src/assets/images/air_fryer_dinner_1793918770202.jpg',
+    proteinGrams: 22,
+    imageKey: 'tofu_porridge',
     coreEquipmentIds: ['gas_stove', 'wok', 'knife'],
-    existingCondimentIds: ['olive_oil', 'light_soy', 'pepper', 'salt'],
-    requiredAdditionIds: ['eggs_bread_noodles', 'tofu_chicken_greens'],
-    flavorFormula: '广式生滚清汤底：姜片爆香 + 生抽1勺 + 薄盐蚝油半勺 + 足量胡椒粉 + 葱花',
-    soloPortionNote: '肉片裹一层薄薄的玉米淀粉水下入微沸汤中，滑嫩得像豆腐脑一样，配脆嫩油麦菜极度舒适。',
+    existingCondimentIds: ['rapeseed_oil', 'basic_seasonings', 'aromatics_fresh', 'duojiao_sauce', 'family_nut_chili'],
+    requiredAdditionIds: ['buy_tofu_millet'],
+    flavorFormula: '剁椒焦壳味型：老豆腐190g + 川娃子蒜蓉剁椒半勺 + 生抽1勺 + 薄盐蚝油半勺 + 小香葱',
+    sauceDivisionNote: '川娃子蒜蓉剁椒耐热提红油蒜香，只需半勺+2勺水快手收干，绝不把焦壳泡软。',
+    antiFailRule: '【彻底擦干+不勾芡】老豆腐下锅前务必用厨房纸轻压吸干表层水分，煎起来零油爆且焦壳极脆。',
+    soloPortionNote: '不想吃肉的清淡夜晚，半盒老豆腐配一碗零调味纯黄小米粥，植物蛋白充足又暖胃助眠。',
     steps: [
       {
-        id: 'd_nm_1',
-        phase: 'prep',
-        deviceLabel: '菜刀切配',
-        title: '瘦肉/去皮鸡腿肉切薄片加玉米淀粉抓匀，油麦菜切段',
-        detail: '肉100g切薄片，加半勺生抽、少许胡椒粉、1小勺玉米淀粉抓匀；油麦菜取200g洗净切段，切3片生姜。',
-        durationSeconds: 150
+        id: 'pft_1',
+        phase: 'wok',
+        deviceLabel: '熬纯粹小米粥',
+        title: '水沸下50g黄小米熬15分钟盛出保温',
+        detail: '600ml开水下50g黄小米滴2滴油，中小火煮15分钟出金黄米油盛出。',
+        durationSeconds: 900
       },
       {
-        id: 'd_nm_2',
+        id: 'pft_2',
         phase: 'wok',
         deviceLabel: '燃气灶+炒锅',
-        title: '炒锅爆香姜片葱白，冲水烧沸后转小火逐片下肉片',
-        detail: '锅底滴几滴油爆香姜片葱白，倒入500ml清水烧开，加1勺生抽和半勺蚝油；转小火将肉片一片片滑入水中定型。',
-        durationSeconds: 150
+        title: '擦干老豆腐片，中小火两面煎至金黄虎皮焦脆',
+        detail: '190g老豆腐切1cm厚片吸干水分，锅下1勺菜籽油中小火两面各煎2.5分钟至金黄焦脆。',
+        durationSeconds: 300
       },
       {
-        id: 'd_nm_3',
-        phase: 'wok',
-        deviceLabel: '燃气灶+炒锅',
-        title: '转大火下龙须面与油麦菜煮90秒，撒胡椒粉起锅',
-        detail: '汤再次沸腾后下入70g龙须挂面，最后30秒丢入油麦菜段，撒胡椒粉出锅。',
-        durationSeconds: 100
-      }
-    ]
-  },
-  {
-    id: 'dinner_airfryer_combo',
-    title: '【晚间汤面】酸辣油醋云朵蛋花汤面 + 空气炸锅酱烤脆豆腐',
-    subtitle: '加班疲惫夜救星 · 炸锅无油烟烤豆腐配菜 + 炒锅3分钟酸辣蛋花面',
-    slot: 'dinner',
-    stapleType: 'noodles',
-    prepMinutes: 3,
-    cookMinutes: 9,
-    calories: 420,
-    proteinGrams: 24,
-    imageUrl: '/src/assets/images/air_fryer_dinner_1793918770202.jpg',
-    coreEquipmentIds: ['air_fryer', 'gas_stove', 'wok', 'knife'],
-    existingCondimentIds: ['olive_oil', 'light_soy', 'pepper', 'chili_sauce', 'vinaigrette', 'salt'],
-    requiredAdditionIds: ['eggs_bread_noodles', 'tofu_chicken_greens'],
-    flavorFormula: '酸辣开胃汤底：油醋汁1.5勺 + 生抽1.5勺 + 辣椒酱半勺 + 胡椒粉 + 葱花',
-    soloPortionNote: '晚上不想切肉洗油锅？炒锅只烧水煮个酸辣蛋花面，空气炸锅顺手烤半盒豆腐，清爽又满足。',
-    steps: [
-      {
-        id: 'd1_s1',
-        phase: 'air_fryer',
-        deviceLabel: '空气炸锅',
-        title: '半盒老豆腐切块刷生抽辣椒酱，190°C烤9分钟',
-        detail: '老豆腐150g切块，拌半勺生抽、半勺辣椒酱、几滴橄榄油，进空气炸锅190°C烤9分钟做外焦里嫩的配面小菜。',
-        durationSeconds: 540
-      },
-      {
-        id: 'd1_s2',
-        phase: 'wok',
-        deviceLabel: '燃气灶+炒锅',
-        title: '炒锅烧水下龙须面与小白菜，关火淋入鸡蛋液成云朵蛋花',
-        detail: '炒锅烧开450ml水，下入龙须面和小白菜煮90秒，关火转圈淋入1颗打散的鸡蛋液。',
-        durationSeconds: 150
-      },
-      {
-        id: 'd1_s3',
+        id: 'pft_3',
         phase: 'plate',
-        deviceLabel: '冲汤装盘',
-        title: '冲入油醋生抽胡椒碗底，配烤豆腐开吃',
-        detail: '将蛋花面连汤冲入调好油醋汁、生抽、胡椒粉、葱花的大碗中，夹入刚出炉的酱烤豆腐块。',
+        deviceLabel: '剁椒快收汁',
+        title: '下葱白与半勺川娃子蒜蓉剁椒爆香5秒，淋生抽蚝油收干出锅',
+        detail: '将豆腐拨到一侧，下葱白和半勺川娃子蒜蓉剁椒爆香5秒，淋1勺生抽、半勺薄盐蚝油和2勺水大火收干30秒，撒葱花出锅配小米粥。',
         durationSeconds: 60
       }
     ]
@@ -1070,48 +1065,43 @@ export const SOLO_RECIPES: Recipe[] = [
 export const INITIAL_WEEKLY_PLAN: DayPlan[] = [
   {
     dayIndex: 1,
-    dayName: '周一（今天）',
-    focusLabel: '午饭盖浇 · 晚间汤面',
-    breakfastId: 'bf_today_1',
-    lunchId: 'lunch_wok_chicken',
-    dinnerId: 'dinner_noodle_tofu_greens',
-    batchPrepNote: '早饭煮龙须面烫100g小白菜；中午买肉、油、大米和黄小米回来，焖2份米饭（1份中午做薄皮椒滑鸡腿盖饭，1份冷藏留明晚做蛋炒饭）；今晚用半盒老豆腐+200g小白菜煮奶白煎蛋汤面（小白菜清零！）。'
+    dayName: '周一晚餐',
+    focusLabel: '换新盖饭 · 焖2份饭留炒饭',
+    dinnerId: 'dish_muxu_pork_rice',
+    ricePrepFlag: 'cook_two_portions',
+    prepChainNote: '迷你电饭煲焖2份米饭（最后10分钟别断电）：1份今晚配《木须肉》吃；另1份立刻挑松晾10分钟、拌半小勺菜籽油敞口冷藏，明晚秒出粒粒分明炒饭！'
   },
   {
     dayIndex: 2,
-    dayName: '周二',
-    focusLabel: '午间拌面 · 晚间猛火炒饭',
-    breakfastId: 'bf_today_2',
-    lunchId: 'lunch_biang_noodles',
-    dinnerId: 'dinner_fried_rice_golden_egg',
-    batchPrepNote: '早饭空气炸锅烤鲜奶吐司太阳蛋；中午用剩下半盒老豆腐烤脆哨配油醋辣拌面（老豆腐清零！）；晚上把昨天冷藏的1碗米饭拿出来，5分钟猛火炒《锅边酱油辣椒酱黄金葱花蛋炒饭》。'
+    dayName: '周二晚餐',
+    focusLabel: '控蛋干爽炒饭 · 消冷饭',
+    dinnerId: 'dish_ajisen_chahan',
+    ricePrepFlag: 'use_chilled_rice',
+    prepChainNote: '用昨晚干爽冷饭+1颗纯蛋黄拌匀（严控≤2颗蛋），空锅30秒焙碎虾皮自制味千虾粉，装盘舀半勺家传干果香酥辣椒酱，10分钟开饭！'
   },
   {
     dayIndex: 3,
-    dayName: '周三',
-    focusLabel: '午间双拼饭 · 晚间小米粥+炒菜',
-    breakfastId: 'bf_today_3',
-    lunchId: 'lunch_rice_tiger_pepper_egg',
-    dinnerId: 'dinner_wok_soup',
-    batchPrepNote: '今天集中消灭500g油麦菜！中午做《虎皮薄皮椒荷包蛋+250g蒜蓉蚝油油麦菜饭》；晚上熬一碗纯粹金黄的《黄小米粥》，配40秒快炒的剩下250g《蒜蓉蚝油油麦菜 & 辣酱煎蛋》（油麦菜清零！）。'
+    dayName: '周三晚餐',
+    focusLabel: '清爽不油蒸面 · 换主食口感',
+    dinnerId: 'dish_steamed_beans_pork_noodles',
+    ricePrepFlag: 'noodle_or_porridge',
+    prepChainNote: '隔袋温水5分钟解冻第2份五花肉；用扑粉机制鲜细圆面（仅半小勺油抓抖）水开蒸8分钟，配新鲜豆角轻焖2分钟，干爽不油腻！'
   },
   {
     dayIndex: 4,
-    dayName: '周四',
-    focusLabel: '午间肉丝面 · 晚间小米粥+炒菜',
-    breakfastId: 'bf_today_1',
-    lunchId: 'lunch_noodle_pepper_meat',
-    dinnerId: 'dinner_congee_millet_pepper_egg',
-    batchPrepNote: '中午用解冻的第二份肉丝+薄皮椒现炒浇头拌龙须面；晚上熬《金黄米油纯小米粥》，配一盘2分钟猛火快炒的《薄皮椒炒谷物蛋》。'
+    dayName: '周四晚餐',
+    focusLabel: '无糖茄汁炝锅鲜韭叶面',
+    dinnerId: 'dish_henan_tomato_noodles',
+    ricePrepFlag: 'noodle_or_porridge',
+    prepChainNote: '普罗旺斯番茄+半勺盒马番茄沙司（严禁加白糖！），下鲜湿韭叶面，关火淋嫩滑云朵蛋花（零煎蛋），一碗热乎酸甜适中的咸鲜茄汁面慰劳周四。'
   },
   {
     dayIndex: 5,
-    dayName: '周五',
-    focusLabel: '午间红烧饭 · 晚间鸡丁炒饭',
-    breakfastId: 'bf_today_2',
-    lunchId: 'lunch_rice_pork_tofu',
-    dinnerId: 'dinner_fried_rice_pepper_chicken',
-    batchPrepNote: '中午焖2份米饭吃1份红烧滑肉饭；周五晚间用剩下的冷米饭+鸡腿丁+最后2根薄皮椒做《薄皮椒蚝油鸡丁猛火炒饭》，香喷喷开启周末！'
+    dayName: '周五晚餐',
+    focusLabel: '虎皮煎老豆腐 + 纯小米粥',
+    dinnerId: 'dish_wuhua_onion_panfried_tofu',
+    ricePrepFlag: 'noodle_or_porridge',
+    prepChainNote: '仅切40g五花肉煸脆引猪油干煎半盒老豆腐（少水收干不勾芡），装盘配家传干果辣酱 + 1碗纯粹金黄黄小米粥，舒舒服服收官工作日！'
   }
 ];
 
@@ -1235,259 +1225,36 @@ export function addCustomShoppingItem(
     owned: false,
     estimatedPrice: Math.round(estimatedPrice),
     spec: spec.trim() || '自定义一人食添置项',
-    reason: '根据个人口味补充的定制采购项。',
-    usageTip: '建议按1周内能消耗完的小份量购买。'
+    reason: '根据本周口味补充的定制采购项。',
+    usageTip: '建议按单周能吃完的小份量采购，避免冰箱积压。'
   };
 
   return { items: [...items, newItem] };
 }
 
-export type ShoppingCycleDays = 3 | 5 | 7;
-
-export interface FreshPortionRecommendation {
-  id: string;
-  name: string;
-  group: 'protein' | 'leafy_1_3_days' | 'dual_use_3_5_days' | 'hardy_5_7_days';
-  groupLabel: string;
-  totalGrams: number;
-  unitDescription: string;
-  singleMealGrams: number;
-  mealsCount: number;
-  shelfLifeDays: string;
-  matchedToolAndCondiment: string;
-  prepAndStorageTip: string;
-}
-
-export interface CyclePortionSummary {
-  cycleDays: ShoppingCycleDays;
-  chickenTotalGrams: number;
-  chickenPiecesCount: string;
-  chickenMealsCount: number;
-  vegetablesTotalGrams: number;
-  recommendations: FreshPortionRecommendation[];
-}
-
-export function calculateFreshPortionsByDays(
-  cycleDays: ShoppingCycleDays
-): CyclePortionSummary {
-  const multiplier = cycleDays === 3 ? 0.65 : cycleDays === 5 ? 1 : 1.4;
-
-  const chickenMealsCount = cycleDays === 3 ? 2 : cycleDays === 5 ? 3 : 4;
-  const singleChickenGrams = 150;
-  const chickenTotalGrams = chickenMealsCount * singleChickenGrams;
-  const chickenPiecesCount =
-    cycleDays === 3
-      ? '2整块去骨鸡腿排（或琵琶腿3根）'
-      : cycleDays === 5
-      ? '3整块去骨鸡腿排（超市标准1盒/1袋装）'
-      : '4–5块去骨鸡腿排';
-
-  const recommendations: FreshPortionRecommendation[] = [
-    {
-      id: 'fp_chicken_thigh',
-      name: '去骨鸡腿肉（带皮最佳）',
-      group: 'protein',
-      groupLabel: '核心肉类蛋白 · 按顿分装冷冻',
-      totalGrams: chickenTotalGrams,
-      unitDescription: chickenPiecesCount,
-      singleMealGrams: singleChickenGrams,
-      mealsCount: chickenMealsCount,
-      shelfLifeDays: '冷藏1天 / 分装冷冻30天',
-      matchedToolAndCondiment: '炒锅干煎逼油 + 生抽 + 辣椒酱 + 胡椒粉 / 空气炸锅190°C脆烤',
-      prepAndStorageTip: `买回当天切3cm块（每份${singleChickenGrams}g），加半勺生抽、胡椒粉、几滴橄榄油抓匀，分${chickenMealsCount}小袋压扁平铺冷冻，做饭前连袋泡水5分钟即化。`
-    },
-    {
-      id: 'fp_bok_choy',
-      name: '上海青（小油菜）',
-      group: 'leafy_1_3_days',
-      groupLabel: '第1–2天优先吃 · 绿叶快手菜',
-      totalGrams: Math.round(300 * multiplier / 50) * 50,
-      unitDescription: cycleDays === 3 ? '约3–4小棵' : cycleDays === 5 ? '约5–6小棵（1小把）' : '约7–8小棵',
-      singleMealGrams: 150,
-      mealsCount: cycleDays === 3 ? 1 : cycleDays === 5 ? 2 : 3,
-      shelfLifeDays: '冷藏2–3天',
-      matchedToolAndCondiment: '炒锅煮面最后30秒同烫 / 橄榄油+盐+生抽大火快炒',
-      prepAndStorageTip: '根部朝下套保鲜袋立放冷藏；煮汤面或拌面时直接掰3棵丢进锅里，免洗炒锅。'
-    },
-    {
-      id: 'fp_lettuce',
-      name: '球生菜（结球生菜）',
-      group: 'leafy_1_3_days',
-      groupLabel: '第1–4天随手吃 · 免开火冷拌/热汤',
-      totalGrams: Math.round(250 * multiplier / 50) * 50,
-      unitDescription: '1小颗（重约250g–300g）',
-      singleMealGrams: 125,
-      mealsCount: 2,
-      shelfLifeDays: '冷藏4–5天（不碰刀更耐放）',
-      matchedToolAndCondiment: '手撕直接淋现成「油醋汁」 / 炒锅生抽热汤起锅前烫5秒',
-      prepAndStorageTip: '千万不要用菜刀切！从外层一瓣瓣手撕洗净甩干水，配你现有的油醋汁就是0油烟晚餐沙拉。'
-    },
-    {
-      id: 'fp_zucchini_pepper',
-      name: '西葫芦 1根 + 青椒（螺丝椒/二荆条）3根',
-      group: 'dual_use_3_5_days',
-      groupLabel: '第3–5天吃 · 炸锅/炒锅双栖配菜',
-      totalGrams: Math.round(400 * multiplier / 50) * 50,
-      unitDescription: '西葫芦约250g + 青椒约150g',
-      singleMealGrams: 130,
-      mealsCount: 3,
-      shelfLifeDays: '冷藏5–7天',
-      matchedToolAndCondiment: '青椒配鸡腿肉猛火生抽收汁 / 西葫芦刷几滴橄榄油+胡椒进空气炸锅',
-      prepAndStorageTip: '青椒是生抽辣子鸡腿盖饭的绝配；西葫芦切厚片刷生抽黑椒进空气炸锅190°C烤10分钟清甜多汁。'
-    },
-    {
-      id: 'fp_onion_cabbage',
-      name: '紫洋葱 1颗 + 小圆包菜（半颗）',
-      group: 'hardy_5_7_days',
-      groupLabel: '第4–7天保底菜 · 替代葱姜爆香 & 极耐放',
-      totalGrams: Math.round(450 * multiplier / 50) * 50,
-      unitDescription: '紫洋葱1颗(200g) + 圆包菜半颗(250g)',
-      singleMealGrams: 150,
-      mealsCount: 3,
-      shelfLifeDays: '阴凉处/冷藏7–14天不坏',
-      matchedToolAndCondiment: '洋葱替代大葱炝锅提甜香 / 手撕包菜配生抽+辣椒酱+油醋汁爆炒',
-      prepAndStorageTip: '你目前没有葱姜蒜，每次切1/3颗洋葱下锅煸炒就是天然葱香底味；手撕包菜淋半勺生抽半勺油醋汁就是干锅包菜！'
-    }
-  ];
-
-  const vegetablesTotalGrams = recommendations
-    .filter((r) => r.group !== 'protein')
-    .reduce((sum, r) => sum + r.totalGrams, 0);
-
-  return {
-    cycleDays,
-    chickenTotalGrams,
-    chickenPiecesCount,
-    chickenMealsCount,
-    vegetablesTotalGrams,
-    recommendations
-  };
-}
-
-export interface HemaPurchasedItem {
-  id: string;
-  name: string;
-  spec: string;
-  pricePaid: number;
-  urgencyLevel: 'high_2days' | 'medium_4days' | 'pantry_long';
-  urgencyText: string;
-  storageAction: string;
-  bestDishMatch: string;
-}
-
-export const HEMA_PURCHASED_ITEMS: HemaPurchasedItem[] = [
-  {
-    id: 'hema_xiaobaicai',
-    name: '盒马日日鲜 小白菜',
-    spec: '约300g/份（免费领菜）',
-    pricePaid: 0,
-    urgencyLevel: 'high_2days',
-    urgencyText: '第1优先级 · 今明2天吃完',
-    storageAction: '不洗直接套保鲜袋放冷藏蔬果格；最娇嫩，优先下汤面和煮豆腐汤。',
-    bestDishMatch: '今早：龙须挂面最后30秒烫100g；今晚：小白菜老豆腐滑肉汤消耗200g（1天清零！）'
-  },
-  {
-    id: 'hema_youmaicai',
-    name: '盒马日日鲜 油麦菜',
-    spec: '约500g/份（整整1斤）',
-    pricePaid: 2.7,
-    urgencyLevel: 'high_2days',
-    urgencyText: '第1优先级 · 分2–3顿在3天内吃完',
-    storageAction: '厨房纸包裹根部吸潮套袋冷藏；500g分量很大，每顿炒一半（250g）。',
-    bestDishMatch: '拍4瓣蒜末 + 1勺刚买的薄盐蚝油 + 半勺生抽，大火40秒快炒《蒜蓉蚝油油麦菜》'
-  },
-  {
-    id: 'hema_tofu',
-    name: '盒马日日鲜 老豆腐',
-    spec: '380g/盒',
-    pricePaid: 2.7,
-    urgencyLevel: 'high_2days',
-    urgencyText: '第1优先级 · 分2顿（今明两天吃完）',
-    storageAction: '打开包装切一半（190g）今天用；剩下一半放入碗中加凉白开没过豆腐冷藏，防酸败。',
-    bestDishMatch: '今天中午/晚上：190g切丁进空气炸锅200°C烤10分钟做脆哨豆腐；明天：190g煮汤或蚝油葱烧豆腐'
-  },
-  {
-    id: 'hema_toast',
-    name: '盒马烘焙 鲜奶吐司',
-    spec: '240g/袋（约4–6厚片）',
-    pricePaid: 6.23,
-    urgencyLevel: 'medium_4days',
-    urgencyText: '第2优先级 · 常温3天 / 冷冻2周',
-    storageAction: '留2片今明早饭吃，其余直接密封放冷冻室！烤前无需解冻，直接进空气炸锅。',
-    bestDishMatch: '空气炸锅180°C烤6分钟《脆边太阳蛋鲜奶吐司》'
-  },
-  {
-    id: 'hema_peppers',
-    name: '薄皮椒',
-    spec: '约300g/份（约6–8根）',
-    pricePaid: 2.7,
-    urgencyLevel: 'medium_4days',
-    urgencyText: '第2优先级 · 冷藏可放5–7天',
-    storageAction: '擦干表面水汽套袋冷藏；皮薄肉嫩微辣，极易出虎皮焦香。',
-    bestDishMatch: '配中午买的肉做《薄皮椒生抽蚝油炒鸡腿/小炒肉》或《虎皮青椒荷包蛋盖饭》'
-  },
-  {
-    id: 'hema_aromatics',
-    name: '盒马日日鲜 葱姜蒜组合',
-    spec: '约300g/份（大葱段+老姜+大蒜2头）',
-    pricePaid: 8.11,
-    urgencyLevel: 'medium_4days',
-    urgencyText: '炝锅灵魂已就位 · 葱可切段冷冻',
-    storageAction: '大蒜放阴凉通风处；大葱用2根，剩下的切斜段装盒冷冻；生姜切片冷冻随取随用。',
-    bestDishMatch: '彻底解锁中式爆香！蒜末炒油麦菜、葱段爆炒鸡腿肉、姜片煮肉片豆腐汤去腥'
-  },
-  {
-    id: 'hema_eggs',
-    name: '盒马 大码富硒谷物蛋',
-    spec: '20枚 · 1.2kg（平均60g/枚大蛋）',
-    pricePaid: 14.8,
-    urgencyLevel: 'pantry_long',
-    urgencyText: '主力蛋白 · 冷藏可放30天',
-    storageAction: '大头朝上放冰箱冷藏室（不要放冰箱门架，防震动散黄）。',
-    bestDishMatch: '每天早晚消耗2枚（焦边荷包蛋、太阳蛋吐司、葱花滑蛋、薄皮椒炒鸡蛋），约10天吃完'
-  },
-  {
-    id: 'hema_noodles',
-    name: '盒马 龙须挂面(鸡蛋风味)',
-    spec: '800g × 2袋（共1600g）',
-    pricePaid: 8.85,
-    urgencyLevel: 'pantry_long',
-    urgencyText: '约够吃18–20顿 · 极细快熟',
-    storageAction: '开封后用夹子夹紧防潮；龙须面极细，水开下锅仅需90秒–2分钟即熟！',
-    bestDishMatch: '注意！龙须面千万别煮久，水沸下锅90秒连小白菜一起捞出，冲入生抽蚝油油醋辣汤底'
-  },
-  {
-    id: 'hema_oyster_sauce',
-    name: '盒马 薄盐蚝油（挤挤装）',
-    spec: '500g/瓶（控量神仙包装）',
-    pricePaid: 7.13,
-    urgencyLevel: 'pantry_long',
-    urgencyText: '开封后务必放冰箱冷藏',
-    storageAction: '挤挤瓶设计非常适合一人食（挤1秒约等于半勺），注意开封后必须放冰箱冷藏防变质！',
-    bestDishMatch: '蒜蓉蚝油油麦菜、蚝油葱烧老豆腐、薄皮椒蚝油滑肉片'
-  },
-  {
-    id: 'hema_starch',
-    name: '盒马 玉米淀粉',
-    spec: '200g/袋',
-    pricePaid: 2.62,
-    urgencyLevel: 'pantry_long',
-    urgencyText: '嫩肉与勾芡神器 · 常温密封',
-    storageAction: '夹紧袋口防潮；切好的肉片加半勺生抽+半勺油+1小勺淀粉抓匀，怎么炒都滑嫩不柴！',
-    bestDishMatch: '中午买回的肉用淀粉上浆，做滑肉片汤或爆炒鸡腿丁，汤汁还能勾薄芡挂在面和饭上'
-  }
-];
-
-export function applyHemaPurchaseToInventory(items: KitchenItem[]): KitchenItem[] {
-  const unlockedIds = new Set([
-    'eggs_bread_noodles',
-    'tofu_chicken_greens',
-    'aromatics_vinegar_sesame',
-    'stir_fry_oil_starch'
-  ]);
+export function markAllFreshGroceriesOwned(items: KitchenItem[]): KitchenItem[] {
   return items.map((item) =>
-    unlockedIds.has(item.id) ? { ...item, owned: true } : item
+    item.category === 'fresh' || item.category === 'staple'
+      ? { ...item, owned: true }
+      : item
   );
 }
 
+export function getNeededShoppingItemsForWeek(
+  weeklyPlan: DayPlan[],
+  recipes: Recipe[],
+  items: KitchenItem[]
+): KitchenItem[] {
+  const neededIds = new Set<string>();
+  const recipeMap = new Map(recipes.map((r) => [r.id, r]));
 
+  for (const day of weeklyPlan) {
+    const rec = recipeMap.get(day.dinnerId);
+    if (!rec) continue;
+    for (const reqId of rec.requiredAdditionIds) {
+      neededIds.add(reqId);
+    }
+  }
+
+  return items.filter((item) => neededIds.has(item.id) && !item.owned);
+}
