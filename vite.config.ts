@@ -1,3 +1,4 @@
+import { cloudflare } from '@cloudflare/vite-plugin';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
@@ -5,11 +6,17 @@ import { defineConfig } from 'vite';
 
 export default defineConfig(() => {
   return {
-    base: '/eat/',
-    plugins: [react(), tailwindcss()],
+    base: '/',
+    plugins: [
+      react(),
+      tailwindcss(),
+      cloudflare({
+        configPath: './wrangler.jsonc',
+      }),
+    ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {

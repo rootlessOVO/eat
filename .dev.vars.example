@@ -1,0 +1,13 @@
+# Local development secrets for Cloudflare Workers (`wrangler` & `@cloudflare/vite-plugin`).
+# Copy this file to `.dev.vars` (gitignored) for local dev.
+# For production, set these via `wrangler secret put <NAME>` or Cloudflare Dashboard.
+
+APP_PASSWORD=eat123456
+JWT_SECRET=local-dev-secret-change-me
+
+# OpenAI-compatible multi-model relay defaults (can also be overridden in-app via Settings -> D1)
+AI_BASE_URL=https://api.openai.com/v1
+AI_API_KEY=
+AI_MODEL=deepseek-chat
+AI_VISION_MODEL=gemini-2.5-flash
+AI_MODEL_PRESETS=deepseek-chat,gemini-2.5-flash,gpt-4o-mini

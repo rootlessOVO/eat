@@ -1,334 +1,478 @@
-import React, { useState, useEffect } from 'react';
-import { X, Copy, Check } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
-  INITIAL_KITCHEN_ITEMS,
-  SOLO_RECIPES,
-  INITIAL_WEEKLY_PLAN,
-  KitchenItem,
-  DayPlan,
-  ItemCategory,
-  calculateKitchenSummary,
-  toggleItemOwnership,
-  addCustomShoppingItem,
-  markAllFreshGroceriesOwned
-} from './data/kitchenPlanner';
-import { TodayBreakfastHero } from './components/TodayBreakfastHero';
-import { HemaOrderActionSection } from './components/HemaOrderActionSection';
-import { KitchenAuditSection } from './components/KitchenAuditSection';
-import { ThreeMealsSystemSection } from './components/ThreeMealsSystemSection';
-import { WeeklySoloPlanner } from './components/WeeklySoloPlanner';
+  Flame,
+  Refrigerator,
+  BookOpen,
+  CalendarDays,
+  Settings2,
+  Sparkles,
+  RefreshCw,
+  AlertCircle,
+  UtensilsCrossed,
+} from 'lucide-react';
+import {
+  ApiError,
+  type BootstrapResponse,
+  fetchBootstrap,
+  getAuthMe,
+  getDaysLeftUntilExpiry,
+  getShanghaiTodayDate,
+  logout,
+  onUnauthorized,
+} from './api/client';
+import { LoginScreen } from './components/LoginScreen';
+import { TodayCookView } from './components/TodayCookView';
+import { MealPlanView } from './components/MealPlanView';
+import { FridgeShoppingView } from './components/FridgeShoppingView';
+import { RecipeLibraryView } from './components/RecipeLibraryView';
+import { MemorySettingsView } from './components/MemorySettingsView';
+import { AiKitchenDrawer } from './components/AiKitchenDrawer';
 
-const STORAGE_KEY_ITEMS = 'solo_kitchen_items_v3_memory';
-const STORAGE_KEY_WEEK = 'solo_kitchen_week_v3_memory';
+type ActiveView = 'today' | 'fridge' | 'recipes' | 'plan' | 'memory';
+type AuthStatus = 'checking' | 'unauthenticated' | 'authenticated';
+
+const NAV_ITEMS: Array<{
+  id: ActiveView;
+  label: string;
+  shortLabel: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { id: 'today', label: '今日实操', shortLabel: '今日', icon: Flame },
+  { id: 'fridge', label: '冰箱与买菜', shortLabel: '冰箱', icon: Refrigerator },
+  { id: 'recipes', label: '食谱库', shortLabel: '食谱', icon: BookOpen },
+  { id: 'plan', label: '饮食排期', shortLabel: '排期', icon: CalendarDays },
+  { id: 'memory', label: '记忆与设置', shortLabel: '设置', icon: Settings2 },
+];
 
 export default function App() {
-  const [kitchenItems, setKitchenItems] = useState<KitchenItem[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_ITEMS);
-      if (saved) return JSON.parse(saved);
-    } catch {
-      // ignore storage errors
+  const [authStatus, setAuthStatus] = useState<AuthStatus>('checking');
+  const [data, setData] = useState<BootstrapResponse | null>(null);
+  const [loadingData, setLoadingData] = useState<boolean>(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [activeView, setActiveView] = useState<ActiveView>('today');
+  const [selectedRecipeId, setSelectedRecipeId] = useState<string | null>(null);
+
+  // AI Drawer state
+  const [isAiDrawerOpen, setIsAiDrawerOpen] = useState<boolean>(false);
+  const [aiPrefillPrompt, setAiPrefillPrompt] = useState<string | null>(null);
+
+  const loadBootstrap = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoadingData(true);
     }
-    return INITIAL_KITCHEN_ITEMS;
-  });
-
-  const [weeklyPlan, setWeeklyPlan] = useState<DayPlan[]>(() => {
+    setLoadError(null);
     try {
-      const saved = localStorage.getItem(STORAGE_KEY_WEEK);
-      if (saved) return JSON.parse(saved);
-    } catch {
-      // ignore storage errors
+      const result = await fetchBootstrap();
+      setData(result);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setAuthStatus('unauthenticated');
+        setData(null);
+        return;
+      }
+      setLoadError(
+        err instanceof ApiError ? err.message : '加载厨房数据失败，请点击重试'
+      );
+    } finally {
+      if (!silent) {
+        setLoadingData(false);
+      }
     }
-    return INITIAL_WEEKLY_PLAN;
-  });
+  }, []);
 
-  const [selectedTonightId, setSelectedTonightId] = useState<string>('dish_muxu_pork_rice');
-  const [isShoppingModalOpen, setIsShoppingModalOpen] = useState<boolean>(false);
-  const [copiedList, setCopiedList] = useState<boolean>(false);
-
+  // Listen for global 401 responses
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY_ITEMS, JSON.stringify(kitchenItems));
-    } catch {
-      // ignore
-    }
-  }, [kitchenItems]);
+    return onUnauthorized(() => {
+      setAuthStatus('unauthenticated');
+      setData(null);
+      setIsAiDrawerOpen(false);
+    });
+  }, []);
 
+  // Initial auth check on mount
   useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await getAuthMe();
+        if (cancelled) return;
+        const needsLogin = !res.authenticated && res.authRequired !== false;
+        if (needsLogin) {
+          setAuthStatus('unauthenticated');
+        } else {
+          setAuthStatus('authenticated');
+          await loadBootstrap(false);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        if (err instanceof ApiError && err.status === 401) {
+          setAuthStatus('unauthenticated');
+        } else {
+          // Network or server error during auth check: show authenticated shell with retry banner
+          setAuthStatus('authenticated');
+          setLoadError(
+            err instanceof ApiError ? err.message : '无法连接厨房服务，请稍后重试'
+          );
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [loadBootstrap]);
+
+  const handleLoginSuccess = useCallback(async () => {
+    setAuthStatus('authenticated');
+    await loadBootstrap(false);
+  }, [loadBootstrap]);
+
+  const handleLogout = useCallback(async () => {
     try {
-      localStorage.setItem(STORAGE_KEY_WEEK, JSON.stringify(weeklyPlan));
+      await logout();
     } catch {
-      // ignore
+      // ignore logout error and clear local state anyway
     }
-  }, [weeklyPlan]);
+    setIsAiDrawerOpen(false);
+    setData(null);
+    setAuthStatus('unauthenticated');
+  }, []);
 
-  const summary = calculateKitchenSummary(kitchenItems, SOLO_RECIPES);
-  const featuredTonightRecipes = SOLO_RECIPES.filter((r) => r.isFeaturedTonight);
+  const handleRefresh = useCallback(async () => {
+    await loadBootstrap(true);
+  }, [loadBootstrap]);
 
-  const handleToggleItem = (id: string) => {
-    setKitchenItems((prev) => toggleItemOwnership(prev, id));
-  };
+  const handleAskAi = useCallback((prompt: string) => {
+    setAiPrefillPrompt(prompt);
+    setIsAiDrawerOpen(true);
+  }, []);
 
-  const handleQuickUnlockRecipeItems = (itemIds: string[]) => {
-    const idSet = new Set(itemIds);
-    setKitchenItems((prev) =>
-      prev.map((item) => (idSet.has(item.id) ? { ...item, owned: true } : item))
-    );
-  };
+  const handleClearPrefill = useCallback(() => {
+    setAiPrefillPrompt(null);
+  }, []);
 
-  const handleAddCustomItem = (
-    name: string,
-    category: ItemCategory,
-    price: number,
-    spec: string
-  ): string | undefined => {
-    const res = addCustomShoppingItem(kitchenItems, name, category, price, spec);
-    if (res.error) return res.error;
-    setKitchenItems(res.items);
-    return undefined;
-  };
+  const handleCookNow = useCallback((recipeId: string) => {
+    setSelectedRecipeId(recipeId);
+    setActiveView('today');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
 
-  const handleChangeDayDinner = (dayIndex: number, recipeId: string) => {
-    setWeeklyPlan((prev) =>
-      prev.map((day) =>
-        day.dayIndex === dayIndex ? { ...day, dinnerId: recipeId } : day
-      )
-    );
-  };
+  // Compute badges for nav bar
+  const shoppingCount = useMemo(() => {
+    if (!data) return 0;
+    return data.inventory.filter((item) => item.onShoppingList).length;
+  }, [data]);
 
-  const toBuyItems = kitchenItems.filter((i) => !i.owned);
+  const expiringCount = useMemo(() => {
+    if (!data) return 0;
+    const todayStr = getShanghaiTodayDate();
+    return data.inventory.filter((item) => {
+      if (!item.inStock || item.category !== 'fresh') return false;
+      const daysLeft = getDaysLeftUntilExpiry(
+        item.purchasedAt,
+        item.shelfLifeDays,
+        todayStr
+      );
+      return daysLeft !== null && daysLeft <= 2;
+    }).length;
+  }, [data]);
 
-  const handleCopyShoppingList = () => {
-    const text = toBuyItems
-      .map((i, idx) => `${idx + 1}. ${i.name}（${i.spec}）- 约¥${i.estimatedPrice}`)
-      .join('\n');
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(text).catch(() => {});
+  // Effective active recipe ID for AI context
+  const resolvedActiveRecipeId = useMemo(() => {
+    if (!data) return null;
+    if (selectedRecipeId && data.recipes.some((r) => r.id === selectedRecipeId)) {
+      return selectedRecipeId;
     }
-    setCopiedList(true);
-    setTimeout(() => setCopiedList(false), 2000);
-  };
+    const todayStr = getShanghaiTodayDate();
+    const todayPlan =
+      data.mealPlans.find((p) => p.planDate === todayStr && p.mealType === 'dinner') ??
+      data.mealPlans.find((p) => p.planDate === todayStr);
+    if (todayPlan?.mode === 'cook' && todayPlan.recipeId) {
+      return todayPlan.recipeId;
+    }
+    const featured = data.recipes.find((r) => r.isFeaturedTonight && !r.isArchived);
+    return featured?.id ?? data.recipes[0]?.id ?? null;
+  }, [data, selectedRecipeId]);
 
+  // 1. Auth Checking Splash
+  if (authStatus === 'checking') {
+    return (
+      <div className="min-h-screen bg-[#FAF8F5] text-stone-900 flex flex-col items-center justify-center p-6">
+        <div className="w-12 h-12 rounded-2xl bg-stone-900 text-amber-300 flex items-center justify-center mb-4 shadow-sm animate-pulse">
+          <UtensilsCrossed className="w-6 h-6" />
+        </div>
+        <p className="text-sm font-medium text-stone-600">正在打开一味独食厨房...</p>
+      </div>
+    );
+  }
+
+  // 2. Login Screen
+  if (authStatus === 'unauthenticated') {
+    return <LoginScreen onLoginSuccess={handleLoginSuccess} />;
+  }
+
+  // 3. Authenticated Main Application Shell
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF8F5] text-stone-900">
-      {/* Top Bar: 3 Zones separated by gap-8 */}
-      <header className="sticky top-0 z-30 bg-[#FAF8F5]/95 backdrop-blur-xs border-b border-stone-200">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-8 px-6 py-4">
-          <a
-            href="#today-dinner"
-            className="text-lg font-bold tracking-tight text-stone-900 whitespace-nowrap shrink-0 font-serif-display"
+      {/* Top Sticky Header (Desktop + Mobile Brand/AI Bar) */}
+      <header className="sticky top-0 z-30 bg-[#FAF8F5]/95 backdrop-blur-sm border-b border-stone-200">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-4 px-4 sm:px-6 h-14 sm:h-16">
+          {/* Brand Logo */}
+          <button
+            type="button"
+            onClick={() => {
+              setActiveView('today');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className="flex items-center gap-2.5 text-left shrink-0 cursor-pointer"
           >
-            一味独食
-          </a>
+            <span className="w-8 h-8 rounded-xl bg-stone-900 text-amber-300 flex items-center justify-center">
+              <UtensilsCrossed className="w-4 h-4" />
+            </span>
+            <div className="leading-tight">
+              <div className="text-base sm:text-lg font-bold tracking-tight text-stone-900 font-serif-display">
+                一味独食
+              </div>
+              <div className="hidden sm:block text-[10px] text-stone-500">
+                一人食中式厨房管家
+              </div>
+            </div>
+          </button>
 
+          {/* Desktop 5-Tab Navigation */}
           <nav
             aria-label="主导航"
-            className="hidden md:flex items-center gap-6 text-sm font-medium text-stone-600"
+            className="hidden md:flex items-center gap-1 bg-stone-200/60 p-1 rounded-xl"
           >
-            <a
-              href="#today-dinner"
-              className="hover:text-stone-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              今晚一人一菜
-            </a>
-            <a
-              href="#kitchen-memory"
-              className="hover:text-stone-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              厨房记忆与铁律
-            </a>
-            <a
-              href="#kitchen-audit"
-              className="hover:text-stone-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              在库与买菜
-            </a>
-            <a
-              href="#recipe-library"
-              className="hover:text-stone-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              换新食谱库
-            </a>
-            <a
-              href="#weekly-planner"
-              className="hover:text-stone-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              5天排期表
-            </a>
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeView === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveView(item.id);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className={`relative px-3.5 py-2 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                    isActive
+                      ? 'bg-white text-stone-900 shadow-2xs font-semibold'
+                      : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100/80'
+                  }`}
+                >
+                  <Icon
+                    className={`w-3.5 h-3.5 ${
+                      isActive ? 'text-amber-800' : 'text-stone-500'
+                    }`}
+                  />
+                  <span>{item.label}</span>
+                  {item.id === 'fridge' && shoppingCount > 0 && (
+                    <span className="ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-amber-800 text-white tabular-nums">
+                      {shoppingCount}
+                    </span>
+                  )}
+                  {item.id === 'today' && expiringCount > 0 && (
+                    <span
+                      title={`${expiringCount}项食材临期`}
+                      className="w-1.5 h-1.5 rounded-full bg-amber-600"
+                    />
+                  )}
+                </button>
+              );
+            })}
           </nav>
 
-          <div className="flex items-center shrink-0">
+          {/* Right Action: Prominent AI Kitchen Assistant Trigger */}
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => setIsShoppingModalOpen(true)}
-              className="px-4 py-2 text-xs font-medium text-white bg-stone-900 rounded-lg hover:bg-stone-800 transition-colors whitespace-nowrap shrink-0"
+              onClick={() => setIsAiDrawerOpen(true)}
+              className="px-3.5 sm:px-4 py-2 text-xs font-semibold text-white bg-stone-900 hover:bg-stone-800 active:scale-[0.98] rounded-xl transition-all inline-flex items-center gap-1.5 shadow-xs whitespace-nowrap cursor-pointer"
             >
-              本轮买菜清单 ({toBuyItems.length})
+              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+              <span>AI 厨房管家</span>
             </button>
           </div>
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="flex-1">
-        <TodayBreakfastHero
-          featuredRecipes={featuredTonightRecipes}
-          allRecipes={SOLO_RECIPES}
-          selectedRecipeId={selectedTonightId}
-          onSelectRecipe={setSelectedTonightId}
-          kitchenItems={kitchenItems}
-          onQuickUnlockRecipeItems={handleQuickUnlockRecipeItems}
-        />
-
-        <HemaOrderActionSection
-          isAllFreshOwned={summary.readinessPercentage === 100}
-          onMarkAllFreshOwned={() =>
-            setKitchenItems((prev) => markAllFreshGroceriesOwned(prev))
-          }
-        />
-
-        <KitchenAuditSection
-          items={kitchenItems}
-          summary={summary}
-          onToggleItem={handleToggleItem}
-          onAddCustomItem={handleAddCustomItem}
-        />
-
-        <ThreeMealsSystemSection
-          recipes={SOLO_RECIPES}
-          kitchenItems={kitchenItems}
-          onLoadAsTonight={setSelectedTonightId}
-          onAssignToDay={handleChangeDayDinner}
-        />
-
-        <WeeklySoloPlanner
-          weeklyPlan={weeklyPlan}
-          recipes={SOLO_RECIPES}
-          kitchenItems={kitchenItems}
-          onChangeDayDinner={handleChangeDayDinner}
-          onResetWeek={() => setWeeklyPlan(INITIAL_WEEKLY_PLAN)}
-          onOpenShoppingModal={() => setIsShoppingModalOpen(true)}
-        />
-      </main>
-
-      {/* Quiet Footer */}
-      <footer className="border-t border-stone-200 py-8 px-6 text-xs text-stone-500">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p>
-            一味独食 · 已同步 KITCHEN_MEMORY.md（燃气灶/炒锅/电饭煲/菜刀/空气炸锅 · 零煎蛋/零白糖/零酸口 · 一人一菜）
-          </p>
-          <div className="flex items-center gap-4">
-            <a href="#today-dinner" className="hover:text-stone-900">
-              回到顶部
-            </a>
-            <span aria-hidden="true">·</span>
-            <button
-              type="button"
-              onClick={() => {
-                setKitchenItems(INITIAL_KITCHEN_ITEMS);
-                setWeeklyPlan(INITIAL_WEEKLY_PLAN);
-              }}
-              className="hover:text-stone-900 underline"
+      {/* Main Content Area (extra bottom padding on mobile for bottom nav) */}
+      <main className="flex-1 pb-20 md:pb-8">
+        {/* Error Retry Banner */}
+        {loadError && (
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-5">
+            <div
+              role="alert"
+              className="p-4 rounded-2xl bg-rose-50 border border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
             >
-              恢复记忆初始状态
-            </button>
-          </div>
-        </div>
-      </footer>
-
-      {/* Shopping List Modal */}
-      {isShoppingModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="shopping-modal-title"
-          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
-        >
-          <div className="bg-white border border-stone-200 rounded-2xl max-w-xl w-full max-h-[85vh] flex flex-col overflow-hidden shadow-xl">
-            <div className="px-6 py-4 border-b border-stone-200 flex items-center justify-between">
-              <div>
-                <h2
-                  id="shopping-modal-title"
-                  className="text-lg font-bold text-stone-900"
-                >
-                  本轮换新买菜清单汇总
-                </h2>
-                <p className="text-xs text-stone-500 mt-0.5">
-                  共 <span className="tabular-nums">{toBuyItems.length}</span> 项待买 · 预估总预算{' '}
-                  <strong className="tabular-nums text-stone-900">
-                    ¥{summary.remainingTotalCost}
-                  </strong>
-                </p>
+              <div className="flex items-start gap-2.5 text-xs text-rose-900">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <span>{loadError}</span>
               </div>
               <button
                 type="button"
-                aria-label="关闭采购清单弹窗"
-                onClick={() => setIsShoppingModalOpen(false)}
-                className="p-2 text-stone-500 hover:text-stone-900 rounded-lg"
+                onClick={() => loadBootstrap(false)}
+                className="px-3.5 py-1.5 text-xs font-semibold text-rose-900 bg-white border border-rose-200 hover:bg-rose-100 rounded-lg inline-flex items-center gap-1.5 self-start sm:self-auto shrink-0 cursor-pointer"
               >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-6 overflow-y-auto flex-1 space-y-3">
-              {toBuyItems.length === 0 ? (
-                <p className="text-sm text-stone-600 text-center py-8">
-                  本轮所有推荐生鲜与主食均已买齐入库！
-                </p>
-              ) : (
-                toBuyItems.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-center justify-between gap-4 p-3.5 rounded-xl border border-stone-200 bg-stone-50/60"
-                  >
-                    <div>
-                      <div className="text-sm font-bold text-stone-900">
-                        {item.name}
-                      </div>
-                      <div className="text-xs text-stone-500 mt-0.5">
-                        {item.spec} · 预估 <span className="tabular-nums">¥{item.estimatedPrice}</span>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleItem(item.id)}
-                      className="px-3 py-1.5 text-xs font-medium text-white bg-stone-900 hover:bg-stone-800 rounded-lg whitespace-nowrap shrink-0"
-                    >
-                      标记已买
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-
-            <div className="px-6 py-4 border-t border-stone-200 bg-stone-50 flex items-center justify-between gap-4">
-              <button
-                type="button"
-                onClick={handleCopyShoppingList}
-                className="px-4 py-2 text-xs font-medium text-stone-800 bg-white border border-stone-300 hover:bg-stone-100 rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0"
-              >
-                {copiedList ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>已复制到剪贴板</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>一键复制买菜备忘录</span>
-                  </>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsShoppingModalOpen(false)}
-                className="px-4 py-2 text-xs font-medium text-white bg-stone-900 hover:bg-stone-800 rounded-lg whitespace-nowrap shrink-0"
-              >
-                完成
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>重新加载</span>
               </button>
             </div>
           </div>
+        )}
+
+        {/* Loading Skeleton */}
+        {loadingData && !data ? (
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 space-y-6 animate-pulse">
+            <div className="space-y-3">
+              <div className="h-5 w-40 bg-stone-200 rounded-full" />
+              <div className="h-9 w-2/3 max-w-md bg-stone-200 rounded-xl" />
+              <div className="h-4 w-1/2 max-w-sm bg-stone-200/80 rounded-lg" />
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-5 h-[420px] bg-white border border-stone-200 rounded-2xl p-5 space-y-4">
+                <div className="h-48 bg-stone-200/80 rounded-xl" />
+                <div className="h-16 bg-stone-100 rounded-xl" />
+                <div className="h-24 bg-stone-100 rounded-xl" />
+              </div>
+              <div className="lg:col-span-7 h-[420px] bg-white border border-stone-200 rounded-2xl p-5 space-y-3">
+                <div className="h-8 w-56 bg-stone-200/80 rounded-lg" />
+                <div className="h-20 bg-stone-100 rounded-xl" />
+                <div className="h-20 bg-stone-100 rounded-xl" />
+                <div className="h-20 bg-stone-100 rounded-xl" />
+              </div>
+            </div>
+          </div>
+        ) : data ? (
+          <>
+            {activeView === 'today' && (
+              <TodayCookView
+                recipes={data.recipes}
+                inventory={data.inventory}
+                equipment={data.equipment}
+                mealPlans={data.mealPlans}
+                selectedRecipeId={selectedRecipeId}
+                onSelectRecipe={setSelectedRecipeId}
+                onRefresh={handleRefresh}
+                onAskAi={handleAskAi}
+                onNavigate={(view) => {
+                  setActiveView(view);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+              />
+            )}
+
+            {activeView === 'fridge' && (
+              <FridgeShoppingView
+                inventory={data.inventory}
+                equipment={data.equipment}
+                mealPlans={data.mealPlans}
+                recipes={data.recipes}
+                onRefresh={handleRefresh}
+                onAskAi={handleAskAi}
+              />
+            )}
+
+            {activeView === 'recipes' && (
+              <RecipeLibraryView
+                recipes={data.recipes}
+                inventory={data.inventory}
+                equipment={data.equipment}
+                onRefresh={handleRefresh}
+                onCookNow={handleCookNow}
+                onAskAi={handleAskAi}
+              />
+            )}
+
+            {activeView === 'plan' && (
+              <MealPlanView
+                mealPlans={data.mealPlans}
+                recipes={data.recipes}
+                inventory={data.inventory}
+                onRefresh={handleRefresh}
+                onCookNow={handleCookNow}
+                onAskAi={handleAskAi}
+                onOpenFridge={() => {
+                  setActiveView('fridge');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+              />
+            )}
+
+            {activeView === 'memory' && (
+              <MemorySettingsView
+                memories={data.memories}
+                aiSettings={data.aiSettings}
+                cookingLogs={data.cookingLogs}
+                onRefresh={handleRefresh}
+                onLogout={handleLogout}
+              />
+            )}
+          </>
+        ) : null}
+      </main>
+
+      {/* Subtle Desktop Footer */}
+      <footer className="hidden md:block border-t border-stone-200 py-5 px-6 text-xs text-stone-400">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
+          <span>一味独食 · 个人独居一人食云端厨房系统（Cloudflare Workers + D1）</span>
+          <span>数据实时同步 · 支持自定义中转站多模型 AI 管家</span>
         </div>
+      </footer>
+
+      {/* Mobile Bottom Tab Bar (< md) */}
+      <nav
+        aria-label="移动端底部导航"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-[#FAF8F5]/95 backdrop-blur-md border-t border-stone-200 safe-pb"
+      >
+        <div className="grid grid-cols-5 h-14">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeView === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setActiveView(item.id);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
+                  isActive ? 'text-amber-900 font-semibold' : 'text-stone-500'
+                }`}
+              >
+                <div className="relative">
+                  <Icon className="w-5 h-5" />
+                  {item.id === 'fridge' && shoppingCount > 0 && (
+                    <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-bold bg-amber-800 text-white flex items-center justify-center tabular-nums">
+                      {shoppingCount}
+                    </span>
+                  )}
+                  {item.id === 'today' && expiringCount > 0 && (
+                    <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-amber-600 ring-2 ring-[#FAF8F5]" />
+                  )}
+                </div>
+                <span>{item.shortLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* AI Kitchen Assistant Slide-over Drawer */}
+      {data && (
+        <AiKitchenDrawer
+          isOpen={isAiDrawerOpen}
+          onClose={() => setIsAiDrawerOpen(false)}
+          aiSettings={data.aiSettings}
+          activeView={activeView}
+          activeRecipeId={resolvedActiveRecipeId}
+          prefillPrompt={aiPrefillPrompt}
+          onClearPrefill={handleClearPrefill}
+          onDataMutated={handleRefresh}
+        />
       )}
     </div>
   );
